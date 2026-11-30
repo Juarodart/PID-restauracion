@@ -131,6 +131,7 @@ def resumen(carpeta):
         eje.set_xlabel("ruido añadido (σ)")
         eje.set_title(f"Repetición con ruido: {patron} (H4)")
         eje.set_yscale("symlog", linthresh=10)
+        eje.set_ylim(bottom=0)
     for eje in ejes:
         eje.grid(alpha=0.3)
     ejes[0].legend(fontsize=8)

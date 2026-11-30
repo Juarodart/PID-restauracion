@@ -220,6 +220,7 @@ def resumen(carpeta_salida, metodos):
     # gráficas: una por estudio, una línea por método
     for estudio in estudios:
         figura, eje = plt.subplots(figsize=(6.5, 3.6))
+        curvas = []
         for m, filas in datos.items():
             sel = [r for r in filas if r["estudio"] == estudio]
             if not sel:
@@ -227,6 +228,15 @@ def resumen(carpeta_salida, metodos):
             valores = list(dict.fromkeys(r["valor"] for r in sel))
             y = [np.median([float(r["mse_relativo" if "contraste" in estudio else "mse_hueco"]) for r in sel if r["valor"] == v]) for v in valores]
             eje.plot(range(len(valores)), y, marker="o", label=m)
+            curvas.append((m, y))
+        # un método con error casi nulo queda pegado al eje: se deja sitio por debajo y se anota
+        ymax = max(max(y) for _, y in curvas)
+        eje.set_ylim(bottom=-0.07 * ymax)
+        for m, y in curvas:
+            if max(y) < 0.05 * ymax:
+                eje.annotate(f"{m}: error casi nulo (copia exacta)" if max(y) < 1e-9 else f"{m}: error casi nulo",
+                             xy=(len(y) / 2 - 0.5, np.median(y)), xytext=(0, 14), textcoords="offset points",
+                             ha="center", fontsize=8, color="#1E7B1E")
         eje.set_xticks(range(len(valores)))
         eje.set_xticklabels(valores, fontsize=8)
         eje.set_xlabel({"tamaño": "lado del hueco (px)", "forma": "forma de la máscara"}.get(
