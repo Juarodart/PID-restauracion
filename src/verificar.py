@@ -10,13 +10,15 @@ los tres métodos, mide el tiempo y el error en el momento, y guarda:
   resultados/verificacion/<fecha>/registro.md    la misma tabla en Markdown, con el equipo y las versiones
   resultados/verificacion/<fecha>/figuras/*.png  original, máscara, dañada y resultados de cada método
 
-Además compara cada fila con la del experimento principal (resultados/experimentos.csv):
-el error debe coincidir (los métodos son deterministas) y el tiempo, parecerse.
+Las fotos son las del experimento principal (resultados/principal/principal.csv: 34 fotos
+clasificadas en lisas, con estructura y con textura): se toman las primeras `--por-tipo` de cada
+tipo. Cada fila se compara con la del CSV: el error debe coincidir (los métodos son deterministas)
+y el tiempo, parecerse.
 
 Uso desde la carpeta del repositorio:
 
-    python src/verificar.py --imagenes 3            # unos minutos
-    python src/verificar.py --imagenes 20           # repite todo el experimento principal
+    python src/verificar.py --por-tipo 1            # 3 fotos, unos 5 minutos
+    python src/verificar.py --por-tipo 14           # repite todo el experimento principal (horas)
 """
 
 import argparse
@@ -61,15 +63,27 @@ def guardar_figura(ruta, foto, mascara, danada, resultados, nombre):
     plt.close(figura)
 
 
-def verificar(carpeta_imagenes, cantidad, ancho, carpeta_salida, semilla=42, metodos=None, referencia="resultados/experimentos.csv"):
+def elegir_fotos(referencia, por_tipo):
+    """Las primeras `por_tipo` fotos de cada tipo, en el orden del experimento principal: [(imagen, tipo)]."""
+    vistas, por = [], {}
+    with open(referencia, newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if r["imagen"] not in vistas:
+                vistas.append(r["imagen"])
+                por.setdefault(r["tipo_imagen"], []).append(r["imagen"])
+    return [(n, tipo) for tipo, lista in por.items() for n in lista[:por_tipo]]
+
+
+def verificar(carpeta_imagenes, por_tipo, ancho, carpeta_salida, semilla=42, metodos=None, referencia="resultados/principal/principal.csv"):
     metodos = metodos or list(experimentos.METODOS)
     sello = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
     destino = os.path.join(carpeta_salida, sello)
     os.makedirs(os.path.join(destino, "figuras"), exist_ok=True)
     antes = leer_experimento(referencia)
-    # las 20 del experimento principal (misma semilla) y de ahí, las primeras `cantidad`
-    imagenes = experimentos.lista_imagenes(carpeta_imagenes, 20, semilla)[:cantidad]
-    columnas = ["imagen", "mascara", "tipo", "pixeles_hueco", "metodo", "tiempo_s", "iteraciones",
+    elegidas = elegir_fotos(referencia, por_tipo)
+    imagenes = [n for n, _ in elegidas]
+    tipo_foto = dict(elegidas)
+    columnas = ["tipo_imagen", "imagen", "mascara", "tipo", "pixeles_hueco", "metodo", "tiempo_s", "iteraciones",
                 "mse_hueco", "psnr_hueco", "mse_imagen", "psnr_imagen",
                 "mse_hueco_experimento", "mismo_error", "tiempo_experimento_s"]
     filas = []
@@ -87,7 +101,7 @@ def verificar(carpeta_imagenes, cantidad, ancho, carpeta_salida, semilla=42, met
                 previo = antes.get((nombre, nombre_mascara, metodo))
                 mse_previo = float(previo["mse_hueco"]) if previo and previo["mse_hueco"] else None
                 filas.append({
-                    "imagen": nombre, "mascara": nombre_mascara, "tipo": tipo, "pixeles_hueco": int(mascara.sum()),
+                    "tipo_imagen": tipo_foto[nombre], "imagen": nombre, "mascara": nombre_mascara, "tipo": tipo, "pixeles_hueco": int(mascara.sum()),
                     "metodo": metodo, "tiempo_s": f"{tiempo:.4f}", "iteraciones": iteraciones,
                     "mse_hueco": f"{medidas['mse_hueco']:.2f}", "psnr_hueco": f"{medidas['psnr_hueco']:.2f}",
                     "mse_imagen": f"{medidas['mse_imagen']:.3f}", "psnr_imagen": f"{medidas['psnr_imagen']:.2f}",
@@ -118,7 +132,7 @@ def escribir_markdown(ruta, filas, sello, total, ancho, semilla, imagenes):
               f"- Equipo: {platform.platform()} · {platform.machine()} · Python {platform.python_version()}",
               f"- Bibliotecas: NumPy {np.__version__}, OpenCV {cv.__version__}",
               f"- Imágenes: {len(imagenes)} (ancho {ancho} px, semilla {semilla}); {len(filas)} ejecuciones en {total:.0f} s",
-              f"- Coincidencia del error con el experimento principal: {iguales} de {len(comparables)} filas", "",
+              f"- Coincidencia del error con resultados/principal/principal.csv: {iguales} de {len(comparables)} filas", "",
               "| Imagen | Máscara | Hueco (px) | Método | Tiempo (s) | Iter. | MSE hueco | PSNR hueco | MSE imagen | ¿Mismo error que el experimento? |",
               "|---|---|---:|---|---:|---:|---:|---:|---:|:---:|"]
     for f in filas:
@@ -132,11 +146,11 @@ def escribir_markdown(ruta, filas, sello, total, ancho, semilla, imagenes):
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description="Repite los experimentos y deja un registro real")
     a.add_argument("--carpeta", default="images/originales")
-    a.add_argument("--imagenes", type=int, default=3, help="cuántas imágenes (las mismas del experimento principal)")
+    a.add_argument("--por-tipo", type=int, default=1, help="fotos de cada tipo (las del experimento principal)")
     a.add_argument("--ancho", type=int, default=256)
     a.add_argument("--salida", default="resultados/verificacion")
     a.add_argument("--semilla", type=int, default=42)
     a.add_argument("--metodos", nargs="+", choices=list(experimentos.METODOS))
     verificar_args = a.parse_args()
-    verificar(verificar_args.carpeta, verificar_args.imagenes, verificar_args.ancho, verificar_args.salida,
+    verificar(verificar_args.carpeta, verificar_args.por_tipo, verificar_args.ancho, verificar_args.salida,
               verificar_args.semilla, verificar_args.metodos)

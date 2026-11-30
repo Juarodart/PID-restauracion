@@ -1,30 +1,65 @@
-\documentclass[a4paper]{article}
-
+\documentclass[a4paper,10pt]{article}
 \usepackage[spanish]{babel}
 \usepackage[utf8x]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[a4paper,top=3cm,bottom=2cm,left=3cm,right=3cm]{geometry}
-
-\title{Hoja de tiempos individual\\
-\vspace{0.3cm}
-\large Procesamiento de Imágenes Digitales\\ Seguimiento 3}
-\author{Juan Luis Rodríguez Artiaga\\ Grupo 9 (con Alejandro Pineda Martín)}
-
+\usepackage[a4paper,top=1.3cm,bottom=1cm,left=1.6cm,right=1.6cm]{geometry}
+\pagestyle{empty}
+\renewcommand{\arraystretch}{1.02}
 \begin{document}
-\maketitle
-
-Tiempo dedicado hasta este seguimiento, por fases.
-
 \begin{center}
-\begin{tabular}{|l|c|p{8.5cm}|}
+{\large\textbf{Parte 2. Seguimiento 3: hoja de tiempos individual}}\\[1pt]
+{\small Juan Luis Rodríguez Artiaga -- Grupo 9 -- tareas realizadas desde el principio}
+\end{center}
+\vspace{-4pt}
+\begingroup\footnotesize
+\begin{center}
+\begin{tabular}{|l|c|p{12.4cm}|}
 \hline
 \textbf{Fecha} & \textbf{Horas} & \textbf{Actividad realizada} \\
 \hline
-\multicolumn{3}{|l|}{\textit{Fases 1 y 2}} \\
+\multicolumn{3}{|l|}{\textit{Fase 1}} \\
 \hline
-3--9/11/2026 & 11,5 & Fase 1: lectura del artículo base, propuesta, planificación y estudio de la difusión \\
+3/11/2026 & 3 & Lectura del artículo base, redacción de la propuesta (borrador del documento) y planificación y reparto de tareas con Alejandro \\
 \hline
-10--12/11/2026 & 21 & Fase 2: repositorio, máscaras, métricas, difusión simple y de Bertalmio con sus cuadernos, y redacción del documento \\
+6/11/2026 & 1 & Lectura y corrección de fórmulas del planteamiento teórico (difusión) \\
+\hline
+7/11/2026 & 2 & Estudio de la difusión simple, que sustituye cada píxel del hueco por la media de sus vecinos \\
+\hline
+8/11/2026 & 2 & Estudio del método de difusión de Bertalmio et al. \\
+\hline
+9/11/2026 & 3,5 & Preparación del Seguimiento 1, contraste de las ecuaciones de difusión con el artículo original y pulido del entregable \\
+\hline
+\textbf{Total Fase 1} & \textbf{11,5} & \\
+\hline
+\hline
+\multicolumn{3}{|l|}{\textit{Fase 2}} \\
+\hline
+10--11/11/2026 & 1 & Creación del repositorio: estructura de carpetas, Readme, archivo de versiones y carpeta de imágenes \\
+\hline
+10--11/11/2026 & 0,5 & Selección de las 100 imágenes originales del conjunto de prueba y registro de su origen y licencia \\
+\hline
+10--11/11/2026 & 2,5 & Desarrollo con ayuda de IA, pruebas y revisión del generador de máscaras y de su cuaderno \\
+\hline
+10--11/11/2026 & 2 & Desarrollo con ayuda de IA, pruebas y revisión de las funciones de MSE, PSNR y cronometrado, y de su cuaderno \\
+\hline
+10--11/11/2026 & 2,5 & Desarrollo con ayuda de IA, pruebas y revisión de la difusión simple (media de los cuatro vecinos) y de su cuaderno \\
+\hline
+10--12/11/2026 & 4,5 & Desarrollo con ayuda de IA, pruebas y revisión de la propagación de isófotas de Bertalmio (ecuaciones (1) a (10)) y de su cuaderno \\
+\hline
+10--11/11/2026 & 1,5 & Comprobación de Bertalmio con la Fig. 4 del artículo y con distintos valores de partida \\
+\hline
+11/11/2026 & 2 & Cuadernos 03 y 04: explicación paso a paso de las iteraciones (isófotas, gradiente y cambios) \\
+\hline
+11/11/2026 & 1 & Revisión de los objetivos de la Fase 2: estado de cada objetivo y de las hipótesis \\
+\hline
+12/11/2026 & 2 & Redacción de los apartados de Implementación y Experimentación del documento, con sus tablas y figuras \\
+\hline
+12/11/2026 & 1 & Redacción del resto del documento: resumen, uso de IA, conclusiones y tabla de tiempos \\
+\hline
+12/11/2026 & 0,5 & Redacción del informe individual y de la hoja de tiempos \\
+\hline
+\textbf{Total Fase 2} & \textbf{21} & \\
+\hline
 \hline
 \multicolumn{3}{|l|}{\textit{Fase 3}} \\
 \hline
@@ -32,29 +67,43 @@ Tiempo dedicado hasta este seguimiento, por fases.
 \hline
 24/11/2026 & 1 & Desarrollo con ayuda de IA, pruebas y revisión del script de experimentos y del cronometraje de los tres métodos \\
 \hline
-24/11/2026 & 1,5 & Experimentación: experimento principal con la media y Bertalmio, ciclos de Bertalmio, iteraciones de la media, casos variados y controles \\
+24/11/2026 & 1,5 & Experimentación: experimento principal con la media y Bertalmio, ciclos, iteraciones, casos variados y controles \\
 \hline
 24/11/2026 & 1 & Redacción del documento de la Fase 3 con los resultados y las figuras \\
 \hline
-26/11/2026 & 1,5 & Experimento principal con fotos clasificadas por tipo (lisas, con estructura y con textura) y estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios) \\
+26/11/2026 & 1,5 & Experimento principal con fotos clasificadas (lisas, con estructura y con textura) y estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios) \\
 \hline
 26/11/2026 & 1,5 & Huecos grandes, experimentos de las hipótesis (bordes curvos y repetición con ruido) y contrastes de signos \\
 \hline
-27/11/2026 & 1 & Redacción de las secciones de experimentación de algoritmos, experimento principal y huecos grandes \\
+27/11/2026 & 1 & Redacción de experimentación de algoritmos, experimento principal y huecos grandes \\
 \hline
 27/11/2026 & 1 & Redacción de las hipótesis, las conclusiones y revisión del documento \\
 \hline
-28/11/2026 & 1,5 & Diapositivas y ensayos \\
+28/11/2026 & 1,5 & Diapositivas: índice, estructura y pasos de la media y de Bertalmio \\
 \hline
-29/11/2026 & 4 & Diapositivas, ensayos y redacción \\
+29/11/2026 & 1,5 & Diapositivas de experimentación: gráficas con sus cifras clave \\
 \hline
-30/11/2026 & 3,5 & Ensayo final, diapositivas y revisión de la redacción \\
+29/11/2026 & 1 & Fórmulas de las diapositivas rehechas en LaTeX \\
+\hline
+29/11/2026 & 1 & Un caso de ejemplo (original, máscara y solución) junto a cada gráfica \\
+\hline
+29/11/2026 & 0,5 & Ajustes de la redacción del documento final \\
+\hline
+30/11/2026 & 1 & Revisión de las diapositivas: corrección de fallos y comprobación de cifras \\
+\hline
+30/11/2026 & 1 & Ensayo y comprobación de los cuadernos de verificación \\
+\hline
+30/11/2026 & 1 & Informe individual y hoja de tiempos \\
+\hline
+30/11/2026 & 0,5 & Subida al repositorio y preparación de los PDF de entrega \\
 \hline
 \textbf{Total Fase 3} & \textbf{18} & \\
 \hline
-\textbf{Total acumulado} & \textbf{50,5} & Fases 1 y 2 (32,5 h) y Fase 3 (18 h) \\
+\textbf{TOTAL (Fases 1, 2 y 3)} & \textbf{50,5} & \\
 \hline
 \end{tabular}
 \end{center}
-
+\endgroup
+\vspace{-6pt}
+{\scriptsize El total de cada día es el real; el reparto de las horas entre las tareas de un mismo día es aproximado.}
 \end{document}
