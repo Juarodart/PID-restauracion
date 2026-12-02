@@ -22,8 +22,8 @@ Además de esos tres estudios comunes, cada método tiene los suyos:
   Bertalmio  valor de partida del hueco (difusión simple, media plana o ruido),
              máximo de ciclos, paso temporal y pasos de difusión por ciclo.
   Estos estudios propios se hacen con un hueco cuadrado de 32 píxeles en el centro
-  de las mismas 12 fotos. Los de ejemplares (tamaño del parche, por ejemplo) los
-  añade quien lo programó, en ESPECIFICOS.
+  de las mismas 12 fotos. Para ejemplares se compara el tamaño del parche
+  (5, 7 y 9 píxeles), usando las mismas fotografías y máscaras.
 
 Para cada estudio se guarda una fila por caso (CSV), una tabla de medianas y una
 gráfica. Por defecto se estudian la media y Bertalmio; los ejemplares se pueden
@@ -47,6 +47,7 @@ import numpy as np
 
 import bertalmio
 import difusion
+import ejemplares
 import escenarios
 import experimento_principal
 import experimentos
@@ -71,7 +72,12 @@ ESPECIFICOS = {
         "paso temporal": [(dt, functools.partial(bertalmio.bertalmio, dt=dt)) for dt in (0.05, 0.1, 0.2)],
         "pasos de difusión por ciclo": [(b, functools.partial(bertalmio.bertalmio, pasos_difusion=b)) for b in (0, 2, 4)],
     },
-    # "ejemplares": {"tamaño del parche": [...]},   <- lo añade Alejandro
+    "ejemplares": {
+        "tamaño del parche": [
+            (n, functools.partial(ejemplares.inpainting_ejemplares, tam_parche=n))
+            for n in (5, 7, 9)
+        ],
+    },
 }
 
 COLUMNAS = ["estudio", "metodo", "valor", "caso", "tipo_imagen", "pixeles_hueco", "tiempo_s", "iteraciones",

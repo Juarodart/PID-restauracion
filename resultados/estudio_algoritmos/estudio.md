@@ -100,3 +100,11 @@ Medianas sobre los casos de cada fila. MSE sobre el hueco (menor es mejor).
 | 0 | - | - | - | 577.6 | 1.98 | 600 | - | - | - |
 | 2 | - | - | - | 627.1 | 2.19 | 600 | - | - | - |
 | 4 | - | - | - | 642.9 | 2.40 | 600 | - | - | - |
+
+## propio: tamaño del parche
+
+| valor | media: MSE | media: tiempo (s) | media: iteraciones | Bertalmio: MSE | Bertalmio: tiempo (s) | Bertalmio: iteraciones | ejemplares: MSE | ejemplares: tiempo (s) | ejemplares: iteraciones |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5 | - | - | - | - | - | - | 922.2 | 5.99 | 104 |
+| 7 | - | - | - | - | - | - | 1451.4 | 4.92 | 58 |
+| 9 | - | - | - | - | - | - | 722.9 | 5.43 | 40 |
