@@ -1,0 +1,22 @@
+tipo,imagen,rol,mse_media_cuadrado_32,mse_Bertalmio_cuadrado_32,mse_ejemplares_cuadrado_32,figura
+lisa,photo-1568118280794-4f11ec502f20.jpg,ejemplo 1,37.42,37.34,81.85,resultados/principal/figuras_tipos/ejemplo_lisa_1.png
+lisa,photo-1583356016310-e6db1eb14165.jpg,ejemplo 2,11.48,13.63,23.08,resultados/principal/figuras_tipos/ejemplo_lisa_2.png
+lisa,photo-1446776860596-1b8c4c6dc048.jpg,otra foto,5.16,5.35,25.22,
+lisa,photo-1469938880222-00039554fd87.jpg,otra foto,11.04,10.67,11.71,
+lisa,photo-1502570307801-49137bd4b5f6.jpg,otra foto,1411.53,1406.74,1973.22,
+lisa,photo-1543083362-383ecbfe3142.jpg,otra foto,1.01,1.65,2.11,
+lisa,photo-1543965860-0a2c912bc32f.jpg,otra foto,90.03,16.42,139.50,
+estructura,photo-1571548570333-33a16016fb8d.jpg,ejemplo 1,1145.45,1102.87,6175.44,resultados/principal/figuras_tipos/ejemplo_estructura_1.png
+estructura,photo-1516057406-5fc186f6cafb.jpg,ejemplo 2,1084.35,1184.43,1583.40,resultados/principal/figuras_tipos/ejemplo_estructura_2.png
+estructura,photo-1464725516711-da37f638782a.jpg,otra foto,83.11,81.71,98.40,
+estructura,photo-1473366311188-fb0d178ade27.jpg,otra foto,518.79,705.25,1198.83,
+estructura,photo-1547480821-4d6b6602be95.jpg,otra foto,580.46,486.64,596.61,
+estructura,photo-1547907101-f9e66dd279e4.jpg,otra foto,2226.76,2255.71,3137.51,
+estructura,photo-1566689423506-9b918d4fdc8c.jpg,otra foto,1749.99,1121.46,137.10,
+textura,photo-1591339088601-6b0fd7eb323d.jpg,ejemplo 1,1138.53,728.14,4181.37,resultados/principal/figuras_tipos/ejemplo_textura_1.png
+textura,photo-1561031918-f759cbbaddfd.jpg,ejemplo 2,1136.81,1471.99,8543.21,resultados/principal/figuras_tipos/ejemplo_textura_2.png
+textura,photo-1441802910857-d6c72bdc8f8b.jpg,otra foto,2316.79,2385.75,3762.08,
+textura,photo-1550561573-dad7a56471ec.jpg,otra foto,355.42,410.72,215.41,
+textura,photo-1551601499-7be122716610.jpg,otra foto,839.12,882.88,2401.78,
+textura,photo-1556172944-dc52d5ba8016.jpg,otra foto,120.47,133.33,227.28,
+textura,photo-1556822197-8b48189a690f.jpg,otra foto,3751.59,4195.94,9620.95,

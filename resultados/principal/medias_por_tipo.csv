@@ -1,0 +1,10 @@
+tipo,metodo,casos,tiempo_medio_s,mse_medio,psnr_medio_db,mse_mediano,gana
+lisa,media,112,0.116,167.23,33.00,53.52,54
+lisa,Bertalmio,112,9.907,164.02,33.42,42.39,45
+lisa,ejemplares,112,4.968,310.05,30.05,95.14,13
+estructura,media,80,0.144,952.89,20.99,588.34,40
+estructura,Bertalmio,80,6.908,964.13,21.19,458.15,23
+estructura,ejemplares,80,3.842,1267.48,19.81,653.00,17
+textura,media,80,0.152,1404.57,19.34,1184.49,48
+textura,Bertalmio,80,8.253,1459.61,19.29,1335.18,29
+textura,ejemplares,80,4.057,3122.26,15.86,2518.02,3

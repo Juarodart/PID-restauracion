@@ -1,0 +1,25 @@
+familia,escena,metodo,casos,tiempo_medio_s,tiempo_sd,mse_medio,mse_sd,psnr_medio_db,psnr_sd,gana
+liso,degradado,media,12,0.030,0.027,0.340,0.267,54.260,3.868,0
+liso,degradado,Bertalmio,12,0.145,0.109,0.330,0.252,54.256,3.680,0
+liso,degradado,ejemplares,12,2.514,1.695,0.006,0.005,70.548,2.032,12
+liso,cielo con grano,media,12,0.030,0.028,10.065,0.299,38.105,0.130,1
+liso,cielo con grano,Bertalmio,12,0.926,1.001,9.928,0.275,38.165,0.121,11
+liso,cielo con grano,ejemplares,12,2.353,1.652,19.310,0.990,35.278,0.224,0
+borde,montaña recta,media,12,0.068,0.065,1002.971,69.340,18.128,0.297,0
+borde,montaña recta,Bertalmio,12,2.390,1.044,682.182,195.654,19.936,1.142,1
+borde,montaña recta,ejemplares,12,2.375,1.524,205.998,369.905,32.130,11.293,11
+borde,cresta ondulada,media,12,0.070,0.067,1020.403,101.466,18.063,0.425,0
+borde,cresta ondulada,Bertalmio,12,2.382,1.104,642.514,343.302,20.818,2.937,9
+borde,cresta ondulada,ejemplares,12,2.317,1.498,1201.768,1242.417,18.742,3.402,3
+borde,hilo fino,media,12,0.036,0.029,1748.734,631.606,15.957,1.541,0
+borde,hilo fino,Bertalmio,12,2.011,0.710,2150.173,970.990,15.203,1.921,0
+borde,hilo fino,ejemplares,12,2.418,1.512,295.386,157.870,24.017,2.438,12
+repetición,césped en bloques,media,12,0.034,0.027,518.932,42.164,20.992,0.358,0
+repetición,césped en bloques,Bertalmio,12,2.157,1.279,506.084,37.424,21.100,0.324,0
+repetición,césped en bloques,ejemplares,12,2.203,1.475,0.000,0.000,inf,0.000,12
+repetición,césped aleatorio,media,12,0.014,0.012,55.354,6.410,30.727,0.535,10
+repetición,césped aleatorio,Bertalmio,12,1.830,1.305,57.061,4.815,30.581,0.372,2
+repetición,césped aleatorio,ejemplares,12,2.376,1.604,109.820,9.177,27.738,0.362,0
+repetición,rayas,media,12,0.037,0.035,1286.683,101.059,17.048,0.365,0
+repetición,rayas,Bertalmio,12,2.074,1.261,1318.515,103.201,16.942,0.334,0
+repetición,rayas,ejemplares,12,2.260,1.324,0.000,0.000,inf,0.000,12
