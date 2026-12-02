@@ -44,7 +44,7 @@ El experimento principal (34 fotos clasificadas en lisas, con estructura y con t
 
 Para ver en qué casos va mejor cada método (zona lisa, borde o línea que cruza el hueco, textura que se repite), `python src/escenarios.py --reales` genera escenas sintéticas con solución conocida y además usa fotos reales; deja tablas y figuras en `resultados/escenarios/`.
 
-Para comprobar que los experimentos se pueden repetir, el cuaderno `notebooks/07_verificacion_experimentos.ipynb` (o `python src/verificar.py --imagenes 3`) los vuelve a ejecutar con las mismas imágenes y máscaras, mide tiempo y error en ese momento, guarda el registro en `resultados/verificacion/<fecha>/registro.md` y `registro.csv` y lo compara con `resultados/experimentos.csv`. El cuaderno `notebooks/09_tablas_y_graficas.ipynb` (rápido, no ejecuta ningún método) recalcula, a partir de `principal.csv` y `escenarios.csv`, las tablas y gráficas por tipo de foto, por foto y de las imágenes sintéticas, y comprueba que coinciden con las guardadas y con las cifras que citan la memoria y la exposición (142, 97 y 33 victorias de 272).
+Para comprobar que los experimentos se pueden repetir, el cuaderno `notebooks/07_verificacion_experimentos.ipynb` (o `python src/verificar.py --por-tipo 1`) los vuelve a ejecutar con las mismas imágenes y máscaras, mide tiempo y error en ese momento, guarda el registro en `resultados/verificacion/<fecha>/registro.md` y `registro.csv` y lo compara con `resultados/experimentos.csv`. El cuaderno `notebooks/09_tablas_y_graficas.ipynb` (rápido, no ejecuta ningún método) recalcula, a partir de `principal.csv` y `escenarios.csv`, las tablas y gráficas por tipo de foto, por foto y de las imágenes sintéticas, y comprueba que coinciden con las guardadas y con las cifras que citan la memoria y la exposición (142, 97 y 33 victorias de 272).
 
 Desde la carpeta del repositorio, con el entorno activado. Tardan desde unos minutos hasta unos 30, según el método; el de ejemplares es el más lento.
 
@@ -59,6 +59,24 @@ python src/comparacion_variada.py --fotos 20 --metodos media Bertalmio ejemplare
 Los dos scripts se pueden interrumpir y reanudar. Los tiempos dependen del ordenador: los de los resultados se midieron en un MacBook con chip Apple M4 y 16 GB de memoria.
 
 Versiones con las que se ha probado: NumPy 2.5, OpenCV 5.0 y Matplotlib 3.11.
+
+### Reproducir todo, en orden
+
+Desde la carpeta del repositorio y con el entorno activado. Los tiempos son aproximados (en un MacBook con chip Apple M4); los experimentos se pueden interrumpir y reanudar. Cada paso deja sus datos en `resultados/` y se comprueba en los cuadernos 07, 08 y 09.
+
+| Orden | Qué | Comando | Tiempo | Resultados |
+|---|---|---|---|---|
+| 1 | Experimento principal (34 fotos, 8 máscaras, 3 métodos) | `python src/experimento_principal.py --por-tipo 14` | 1 a 2 h | `resultados/principal/principal.csv` |
+| 2 | Resumen y medias por tipo, por foto y gráficas | `python src/resumen_principal.py` y `python src/medias_por_tipo.py` | segundos | `resultados/principal/` |
+| 3 | Escenas construidas (borde, línea, repetición) y fotos reales | `python src/escenarios.py --reales` | 10 a 20 min | `resultados/escenarios/` |
+| 4 | Medias por escena sintética | `python src/medias_sinteticas.py` | segundos | `resultados/escenarios/` |
+| 5 | Huecos grandes (30 fotos) | `python src/huecos_grandes.py --por-tipo 10` | 1,5 a 2,5 h | `resultados/huecos_grandes/` |
+| 6 | Bordes curvos y repetición con ruido; veredicto de las hipótesis | `python src/hipotesis_extra.py` y `python src/hipotesis.py` | 10 a 20 min | `resultados/hipotesis/` |
+| 7 | Estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios) | `python src/estudio_algoritmos.py --metodos media Bertalmio ejemplares` | 30 a 60 min | `resultados/estudio_algoritmos/` |
+| 8 | Estabilidad del módulo del gradiente de Bertalmio | `python src/estabilidad_bertalmio.py` | 1 min | `resultados/estudio_algoritmos/estabilidad_gradiente.md` |
+| 9 | Comprobaciones | cuadernos `07_verificacion_experimentos`, `08_estudio_algoritmos` y `09_tablas_y_graficas` | 5 a 15 min | tablas en los propios cuadernos |
+
+Los cuadernos 01 a 06 explican paso a paso cada pieza (máscaras, métricas, la media, Bertalmio, ejemplares y el cronometraje) y se pueden leer o ejecutar en cualquier momento. Los parámetros de cada método (iteraciones, tolerancia, ciclos, paso temporal, tamaño del parche, etc.) son argumentos de sus funciones en `src/`.
 
 ## Imágenes
 
