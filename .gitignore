@@ -14,3 +14,7 @@ resultados/prueba_*
 resultados/imagenes_experimentos/
 resultados/comparacion_variada.pdf
 resultados/verificacion/*/figuras/
+
+# Experimentación del alumnado: sus fotos y resultados no se suben
+miExperimentacion/*
+!miExperimentacion/LEEME.txt
