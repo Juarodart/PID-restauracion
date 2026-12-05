@@ -1,0 +1,8 @@
+Pon aquí tus fotos SANAS (.jpg, .jpeg, .png, .bmp o .tif) y ejecuta
+notebooks/10_tu_experimentacion.ipynb (o python src/mi_experimentacion.py).
+
+El daño lo ponemos nosotros: a cada foto se le aplican 6 máscaras al azar
+(dos cuadrados, dos círculos y dos arañazos).
+
+Los resultados salen en miExperimentacion/resultados/<fecha_hora>/.
+Tus fotos y resultados no se suben a GitHub.

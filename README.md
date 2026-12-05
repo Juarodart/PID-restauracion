@@ -22,6 +22,7 @@ Los comparamos en rendimiento (tiempo de cálculo) y en resultados (MSE, PSNR y 
 ├── src/          código en módulos (máscaras, métricas, difusión, Bertalmio, ejemplares y los scripts de experimentos)
 ├── notebooks/    cuadernos de Jupyter que explican y prueban cada módulo
 ├── images/       imágenes de muestra y las usadas en la experimentación
+├── miExperimentacion/  aquí se ponen las fotos propias para probar los métodos (cuaderno 10)
 └── resultados/   datos de los experimentos (archivos CSV) y comparación visual en PDF
 ```
 
@@ -77,6 +78,15 @@ Desde la carpeta del repositorio y con el entorno activado. Los tiempos son apro
 | 9 | Comprobaciones | cuadernos `07_verificacion_experimentos`, `08_estudio_algoritmos` y `09_tablas_y_graficas` | 5 a 15 min | tablas en los propios cuadernos |
 
 Los cuadernos 01 a 06 explican paso a paso cada pieza (máscaras, métricas, la media, Bertalmio, ejemplares y el cronometraje) y se pueden leer o ejecutar en cualquier momento. Los parámetros de cada método (iteraciones, tolerancia, ciclos, paso temporal, tamaño del parche, etc.) son argumentos de sus funciones en `src/`.
+
+### Crea tu propia experimentación
+
+Además de repetir nuestros experimentos, se pueden probar los tres métodos con fotos propias:
+
+1. Copiar fotos **sanas** (`.jpg`, `.jpeg`, `.png`, `.bmp` o `.tif`) en `miExperimentacion/`.
+2. Ejecutar `notebooks/10_tu_experimentacion.ipynb` (o `python src/mi_experimentacion.py`).
+
+A cada foto se le aplican al azar 6 máscaras (dos cuadrados, dos círculos y dos arañazos) con semilla, y se mide tiempo, MSE y PSNR. Cada ejecución deja en `miExperimentacion/resultados/<fecha_hora>/` el CSV (con las mismas columnas que `principal.csv`), las medias, las gráficas y una figura por caso. Con la carpeta vacía se muestra un error. Tarda alrededor de un minuto por foto.
 
 ## Imágenes
 
