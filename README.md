@@ -43,11 +43,13 @@ Después se abre el cuaderno que se quiera ejecutar desde la carpeta `notebooks/
 
 El experimento principal (34 fotos clasificadas en lisas, con estructura y con textura, 8 máscaras y los tres métodos) es `python src/experimento_principal.py --por-tipo 14` y su resumen, `python src/resumen_principal.py`. El estudio de cada algoritmo (tamaño, forma y contraste, y los parámetros propios de cada método) es `python src/estudio_algoritmos.py --metodos media Bertalmio`; para ejemplares, `--metodos ejemplares` (incluye el estudio propio de los parches 5, 7 y 9). Los datos están en `resultados/principal/` y `resultados/estudio_algoritmos/`, y el cuaderno `notebooks/08_estudio_algoritmos.ipynb` repite algunos casos y los compara con ellos.
 
+Las medias y desviaciones por tipo y por foto, con los ejemplos y las gráficas, son `python src/medias_por_tipo.py` (salida en `resultados/principal/`: `medias_por_tipo.md`, `tablas_por_foto.md`, `estadisticas_por_foto.csv`, `resumen_variacion.md`, `ejemplos_tipo.csv` y `figuras_tipos/`), y las de las imágenes sintéticas, `python src/medias_sinteticas.py` (salida en `resultados/escenarios/`). La comprobación de la estabilidad del módulo del gradiente de Bertalmio es `python src/estabilidad_bertalmio.py` (`resultados/estudio_algoritmos/estabilidad_gradiente.md`).
+
 Para ver en qué casos va mejor cada método (zona lisa, borde o línea que cruza el hueco, textura que se repite), `python src/escenarios.py --reales` genera escenas sintéticas con solución conocida y además usa fotos reales; deja tablas y figuras en `resultados/escenarios/`.
 
-Para comprobar que los experimentos se pueden repetir, el cuaderno `notebooks/07_verificacion_experimentos.ipynb` (o `python src/verificar.py --por-tipo 1`) los vuelve a ejecutar con las mismas imágenes y máscaras, mide tiempo y error en ese momento, guarda el registro en `resultados/verificacion/<fecha>/registro.md` y `registro.csv` y lo compara con `resultados/experimentos.csv`.
+Para comprobar que los experimentos se pueden repetir, el cuaderno `notebooks/07_verificacion_experimentos.ipynb` (o `python src/verificar.py --por-tipo 1`) los vuelve a ejecutar con las mismas imágenes y máscaras, mide tiempo y error en ese momento, guarda el registro en `resultados/verificacion/<fecha>/registro.md` y `registro.csv` y lo compara con `resultados/principal/principal.csv`. El cuaderno `notebooks/09_tablas_y_graficas.ipynb` (rápido, no ejecuta ningún método) recalcula, a partir de `principal.csv` y `escenarios.csv`, las tablas y gráficas por tipo de foto, por foto y de las imágenes sintéticas, y comprueba que coinciden con las guardadas.
 
-Desde la carpeta del repositorio, con el entorno activado. Tardan desde unos minutos hasta unos 30, según el método; el de ejemplares es el más lento.
+Los primeros experimentos, anteriores al principal, se ejecutan así desde la carpeta del repositorio, con el entorno activado. Tardan desde unos minutos hasta unos 30, según el método; el de ejemplares es el más lento.
 
 ```bash
 # la media, Bertalmio y ejemplares sobre 20 fotos y 8 máscaras (los resultados se añaden al CSV)
@@ -106,13 +108,16 @@ En `images/originales/` hay 100 imágenes originales, elegidas al azar del subco
 
 ## Estado
 
-Fase 3 (experimentación) en curso. Está hecho y probado:
+Fase 3. Está hecho:
 
 - **Máscaras, métricas y tiempos** (`src/mascaras.py` y `src/metricas.py`, cuadernos 01 y 02).
-- **Los tres métodos, con la misma interfaz** (entra la imagen dañada y la máscara; salen la imagen restaurada y el número de iteraciones): la media de los cuatro vecinos (`src/difusion.py`, cuaderno 03), el método de Bertalmio et al. (`src/bertalmio.py`, cuaderno 04) y el de ejemplares de Criminisi et al. (`src/ejemplares.py`, cuaderno 05). Los cuadernos 03 y 04 enseñan paso a paso cómo avanza cada iteración.
-- **Experimentos** (`src/experimentos.py`, `src/comparacion_variada.py` y cuadernos 06 y 07): cronometraje de los tres métodos, comparación sobre 20 fotos y 8 máscaras, número de ciclos de Bertalmio, número de iteraciones de la media, y huecos colocados sobre bordes, texturas y rayones con controles. Los datos están en `resultados/`.
+- **Los tres métodos, con la misma interfaz** (entra la imagen dañada y la máscara; salen la imagen restaurada y el número de iteraciones): la media de los cuatro vecinos (`src/difusion.py`, cuaderno 03), el método de Bertalmio et al. (`src/bertalmio.py`, cuaderno 04) y el de ejemplares, basado en el de Criminisi et al. (`src/ejemplares.py`, cuaderno 05).
+- **Experimentos** (cuadernos 06 a 09): experimento principal por tipo de foto, imágenes sintéticas, huecos grandes, estudio de cada algoritmo e hipótesis. Los datos están en `resultados/`.
+- **Experimentación propia** con fotos del usuario (cuaderno 10).
 
-**Lo que se ha visto hasta ahora**, con el MSE y el PSNR sobre el hueco y fotos reducidas a 256 píxeles de ancho: la media y Bertalmio tienen un error parecido y la media es mucho más rápida; Bertalmio solo mejora de forma clara en el ejemplo sintético de su artículo. Ejemplares tiene más error de media, pero en algunos casos (cuando el hueco corta algo que continúa o se repite en otra parte de la imagen) gana por mucho. Son resultados con pocas fotos y con una métrica que favorece el borrón; el detalle y sus cautelas están en la documentación.
+Pendiente, en la parte de ejemplares: más formas y tamaños de máscara y revisar el desempate en zonas lisas.
+
+**Lo que se ha visto**, con el MSE y el PSNR sobre el hueco y fotos reducidas a 256 píxeles de ancho: en 34 fotos y 8 máscaras (272 casos), la media gana en 142, Bertalmio en 97 y ejemplares en 33. La media es además la más rápida, y Bertalmio queda con un error medio parecido. Ejemplares tiene más error de media, pero gana por mucho cuando lo que falta se repite o continúa en otra parte de la imagen. El MSE favorece el resultado borroso; el detalle y las cautelas están en la documentación.
 
 **Autoría:** el método de ejemplares y su cuaderno son de Alejandro Pineda Martín; el resto del código, de Juan Luis Rodríguez Artiaga.
 
