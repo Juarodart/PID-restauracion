@@ -25,7 +25,7 @@ casos. El script se puede interrumpir y reanudar.
 
 Uso desde la carpeta del repositorio:
 
-    python src/experimento_principal.py --por-tipo 10
+    python src/experimento_principal.py --por-tipo 10 --lisas 14   # las 34 fotos de la memoria
 """
 
 import argparse
@@ -45,7 +45,7 @@ COLUMNAS = ["tipo_imagen", "imagen", "energia", "coherencia", "mascara", "tipo",
             "tiempo_s", "iteraciones", "mse_hueco", "psnr_hueco", "mse_imagen", "psnr_imagen"]
 
 
-def clasificar(carpeta, ancho, por_tipo):
+def clasificar(carpeta, ancho, por_tipo, lisas=None):
     """Devuelve {tipo: [(imagen, energía, coherencia), ...]} con las más representativas de cada tipo."""
     medidas = []
     for nombre in experimentos.lista_imagenes(carpeta, None):
@@ -61,7 +61,7 @@ def clasificar(carpeta, ancho, por_tipo):
         "estructura": ([m for m in medidas if m[1] >= e33 and m[2] >= c67], lambda m: -m[2]),
         "textura": ([m for m in medidas if m[1] >= e67 and m[2] <= c33], lambda m: -m[1] * (1 - m[2])),
     }
-    return {t: sorted(lista, key=orden)[:por_tipo] for t, (lista, orden) in tipos.items()}
+    return {t: sorted(lista, key=orden)[:lisas if t == "lisa" and lisas else por_tipo] for t, (lista, orden) in tipos.items()}
 
 
 def ya_hechos(ruta):
@@ -71,10 +71,10 @@ def ya_hechos(ruta):
         return {(r["imagen"], r["mascara"], r["metodo"]) for r in csv.DictReader(f)}
 
 
-def ejecutar(carpeta, ancho, por_tipo, ruta_csv, carpeta_figuras, figuras_mascaras=("cuadrado_32", "aranazo_3")):
+def ejecutar(carpeta, ancho, por_tipo, ruta_csv, carpeta_figuras, figuras_mascaras=("cuadrado_32", "aranazo_3"), lisas=None):
     os.makedirs(os.path.dirname(ruta_csv), exist_ok=True)
     os.makedirs(carpeta_figuras, exist_ok=True)
-    clases = clasificar(carpeta, ancho, por_tipo)
+    clases = clasificar(carpeta, ancho, por_tipo, lisas)
     for t, lista in clases.items():
         print(f"{t}: {len(lista)} fotos")
     hechos = ya_hechos(ruta_csv)
@@ -115,7 +115,8 @@ if __name__ == "__main__":
     a.add_argument("--carpeta", default="images/originales")
     a.add_argument("--ancho", type=int, default=256)
     a.add_argument("--por-tipo", type=int, default=10)
+    a.add_argument("--lisas", type=int, help="número de fotos lisas, si es distinto de --por-tipo")
     a.add_argument("--csv", default="resultados/principal/principal.csv")
     a.add_argument("--figuras", default="resultados/principal/figuras")
     args = a.parse_args()
-    ejecutar(args.carpeta, args.ancho, args.por_tipo, args.csv, args.figuras)
+    ejecutar(args.carpeta, args.ancho, args.por_tipo, args.csv, args.figuras, lisas=args.lisas)

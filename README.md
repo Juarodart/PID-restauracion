@@ -41,7 +41,7 @@ Después se abre el cuaderno que se quiera ejecutar desde la carpeta `notebooks/
 
 ### Repetir los experimentos
 
-El experimento principal (34 fotos clasificadas en lisas, con estructura y con textura, 8 máscaras y los tres métodos) es `python src/experimento_principal.py --por-tipo 14` y su resumen, `python src/resumen_principal.py`. El estudio de cada algoritmo (tamaño, forma y contraste, y los parámetros propios de cada método) es `python src/estudio_algoritmos.py --metodos media Bertalmio`; para ejemplares, `--metodos ejemplares` (incluye el estudio propio de los parches 5, 7 y 9). Los datos están en `resultados/principal/` y `resultados/estudio_algoritmos/`, y el cuaderno `notebooks/08_estudio_algoritmos.ipynb` repite algunos casos y los compara con ellos.
+El experimento principal (34 fotos: 14 lisas, 10 con estructura y 10 con textura; 8 máscaras y los tres métodos) es `python src/experimento_principal.py --por-tipo 10 --lisas 14` y su resumen, `python src/resumen_principal.py`. El estudio de cada algoritmo (tamaño, forma y contraste, y los parámetros propios de cada método) es `python src/estudio_algoritmos.py --metodos media Bertalmio`; para ejemplares, `--metodos ejemplares` (incluye el estudio propio de los parches 5, 7 y 9). Los datos están en `resultados/principal/` y `resultados/estudio_algoritmos/`, y el cuaderno `notebooks/08_estudio_algoritmos.ipynb` repite algunos casos y los compara con ellos.
 
 Las medias y desviaciones por tipo y por foto, con los ejemplos y las gráficas, son `python src/medias_por_tipo.py` (salida en `resultados/principal/`: `medias_por_tipo.md`, `tablas_por_foto.md`, `estadisticas_por_foto.csv`, `resumen_variacion.md`, `ejemplos_tipo.csv` y `figuras_tipos/`), y las de las imágenes sintéticas, `python src/medias_sinteticas.py` (salida en `resultados/escenarios/`). La comprobación de la estabilidad del módulo del gradiente de Bertalmio es `python src/estabilidad_bertalmio.py` (`resultados/estudio_algoritmos/estabilidad_gradiente.md`).
 
@@ -69,7 +69,7 @@ Desde la carpeta del repositorio y con el entorno activado. Los tiempos son apro
 
 | Orden | Qué | Comando | Tiempo | Resultados |
 |---|---|---|---|---|
-| 1 | Experimento principal (34 fotos, 8 máscaras, 3 métodos) | `python src/experimento_principal.py --por-tipo 14` | 1 a 2 h | `resultados/principal/principal.csv` |
+| 1 | Experimento principal (34 fotos, 8 máscaras, 3 métodos) | `python src/experimento_principal.py --por-tipo 10 --lisas 14` | 1 a 2 h | `resultados/principal/principal.csv` |
 | 2 | Resumen y medias por tipo, por foto y gráficas | `python src/resumen_principal.py` y `python src/medias_por_tipo.py` | segundos | `resultados/principal/` |
 | 3 | Escenas construidas (borde, línea, repetición) y fotos reales | `python src/escenarios.py --reales` | 10 a 20 min | `resultados/escenarios/` |
 | 4 | Medias por escena sintética | `python src/medias_sinteticas.py` | segundos | `resultados/escenarios/` |
