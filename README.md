@@ -65,7 +65,7 @@ Versiones con las que se ha probado: NumPy 2.5, OpenCV 5.0 y Matplotlib 3.11.
 
 ### Reproducir todo, en orden
 
-Desde la carpeta del repositorio y con el entorno activado. Los tiempos son aproximados (en un MacBook con chip Apple M4); los experimentos se pueden interrumpir y reanudar. Cada paso deja sus datos en `resultados/` y se comprueba en los cuadernos 07, 08 y 09.
+Desde la capreta del repositorio y con el entorno activado. Los tiempos son aproximados (en un MacBook con chip Apple M4); los experimentos se pueden interrumpir y reanudar. Cada paso deja sus datos en `resultados/` y se comprueba en los cuadernos 07, 08 y 09.
 
 | Orden | Qué | Comando | Tiempo | Resultados |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ A cada foto se le aplican al azar 6 máscaras (dos cuadrados, dos círculos y do
 Las imágenes de prueba proceden del conjunto **OpenPhoto Restore** (J. Chin, 2025, licencia CC BY 4.0, fotografías de Unsplash):
 <https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset>
 
-Usamos sus imágenes originales, a las que aplicamos nuestras propias máscaras para poder medir el error, y sus versiones dañadas solo como ejemplos visuales.
+Usamos sus imágenes originales, a las que aplicamos nuestras propias máscaras para poder medirr el error, y sus versiones dañadas solo como ejemplos visuales.
 
 En `images/originales/` hay 100 imágenes originales, elegidas al azar del subconjunto de prueba. Cómo se han elegido y su licencia están en [`images/ORIGEN.md`](images/ORIGEN.md). De ese conjunto saldrán las que se usen en los experimentos.
 
@@ -119,7 +119,7 @@ Pendiente, en la parte de ejemplares: más formas y tamaños de máscara y revis
 
 **Lo que se ha visto**, con el MSE y el PSNR sobre el hueco y fotos reducidas a 256 píxeles de ancho: en 34 fotos y 8 máscaras (272 casos), la media gana en 142, Bertalmio en 97 y ejemplares en 33. La media es además la más rápida, y Bertalmio queda con un error medio parecido. Ejemplares tiene más error de media, pero gana por mucho cuando lo que falta se repite o continúa en otra parte de la imagen. El MSE favorece el resultado borroso; el detalle y las cautelas están en la documentación.
 
-**Autoría:** el método de ejemplares y su cuaderno son de Alejandro Pineda Martín; el resto del código, de Juan Luis Rodríguez Artiaga.
+**Autores:** el método de ejemplares y su cuaderno, Alejandro Pineda Martín. Difusión, cuadernos de experimentación y la experimentación personalizada, Juan Luis Rodríguez Artiaga.
 
 ## Bibliografía
 
