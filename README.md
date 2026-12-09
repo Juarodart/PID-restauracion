@@ -75,7 +75,7 @@ Desde la capreta del repositorio y con el entorno activado. Los tiempos son apro
 | 4 | Medias por escena sintética | `python src/medias_sinteticas.py` | segundos | `resultados/escenarios/` |
 | 5 | Huecos grandes (30 fotos) | `python src/huecos_grandes.py --por-tipo 10` | 1,5 a 2,5 h | `resultados/huecos_grandes/` |
 | 6 | Bordes curvos y repetición con ruido; veredicto de las hipótesis | `python src/hipotesis_extra.py` y `python src/hipotesis.py` | 10 a 20 min | `resultados/hipotesis/` |
-| 7 | Estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios) | `python src/estudio_algoritmos.py --metodos media Bertalmio ejemplares` | 30 a 60 min | `resultados/estudio_algoritmos/` |
+| 7 | Estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios) | `python src/estudio_algoritmos.py --metodos media Bertalmio ejemplares` y, para las figuras de las fotos y las máscaras, `python src/figuras_estudio_a2.py` | 30 a 60 min | `resultados/estudio_algoritmos/` |
 | 8 | Estabilidad del módulo del gradiente de Bertalmio | `python src/estabilidad_bertalmio.py` | segundos | `resultados/estudio_algoritmos/estabilidad_gradiente.md` |
 | 9 | Comprobaciones | cuadernos `07_verificacion_experimentos`, `08_estudio_algoritmos` y `09_tablas_y_graficas` | 5 a 15 min | tablas en los propios cuadernos |
 
