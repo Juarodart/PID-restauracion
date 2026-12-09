@@ -1,0 +1,2204 @@
+\documentclass[a4paper]{article}
+
+%% Language and font encodings
+\usepackage[spanish]{babel}
+\usepackage[utf8x]{inputenc}
+\usepackage[T1]{fontenc}
+
+%% Sets page size and margins
+\usepackage[a4paper,top=3cm,bottom=2cm,left=3cm,right=3cm,marginparwidth=2cm]{geometry}
+
+%% Useful packages
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[colorinlistoftodos]{todonotes}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+
+%% --- Marcado en naranja de lo añadido (\resaltarfalse = sin marcas; \resaltartrue = con marcas) ---
+\usepackage[most]{tcolorbox}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\newif\ifresaltar
+\resaltarfalse
+\newtcolorbox{cajanueva}{enhanced jigsaw,breakable,sharp corners,colback=orange!12,colframe=orange,boxrule=0pt,leftrule=2.5pt,left=6pt,right=4pt,top=2pt,bottom=2pt,before skip=5pt,after skip=5pt}
+\newenvironment{nuevo}{\ifresaltar\begin{cajanueva}\fi}{\ifresaltar\end{cajanueva}\fi}
+\newtcolorbox{cajafig}{colback=orange!10,colframe=orange,boxrule=0.8pt,sharp corners,left=4pt,right=4pt,top=4pt,bottom=4pt}
+\newenvironment{figuranueva}{\ifresaltar\begin{cajafig}\fi\centering}{\ifresaltar\end{cajafig}\fi}
+\newcommand{\tituloN}[1]{\ifresaltar\textcolor{orange!75!black}{#1}\else#1\fi}
+\newcommand{\tn}[1]{\ifresaltar\textcolor{orange!75!black}{\underline{#1}}\else#1\fi}
+\newcommand{\filan}{}  % sin naranja en las tablas
+\newcommand{\tc}[1]{#1}  % sin naranja en las tablas
+
+
+\title{Restauración de imágenes mediante \emph{inpainting}:\\
+comparación de un método basado en difusión\\
+y otro basado en ejemplares\\
+\vspace{0.3cm}
+\large Procesamiento de Imágenes Digitales\\ Documento final}
+\author{Juan Luis Rodríguez Artiaga, Alejandro Pineda Martín}
+
+\usepackage{longtable}
+\definecolor{verde}{HTML}{9BBB59}\definecolor{rosa}{HTML}{E6B9B8}\definecolor{gris}{HTML}{EDEDED}
+\begin{document}
+\maketitle
+
+\section*{Resumen}
+
+Comparamos en rendimiento y en resultados dos tipos de \emph{inpainting}, la reconstrucción de regiones dañadas de una imagen: por difusión y por ejemplares, a partir de un artículo de revisión reciente \cite{shanmuka2023}. En difusión hemos programado la media de los cuatro vecinos y el método de Bertalmio et al.~\cite{bertalmio2000}; en ejemplares, un método basado en el de Criminisi et al.~\cite{criminisi2004}. Los evaluamos con MSE, PSNR y tiempo sobre 34 fotos clasificadas en lisas, con estructura y con textura, y sobre imágenes sintéticas. En fotos reales la media es la que gana en más casos (142 de 272, frente a 97 de Bertalmio y 33 de ejemplares) y es la más rápida. Bertalmio queda casi empatado en error y solo muestra ventaja con contornos nítidos. Ejemplares tiene el mayor error medio en fotos reales, pero reconstruye sin error las repeticiones exactas. El MSE favorece los resultados borrosos, así que las cifras se acompañan de comparación visual.
+
+\begin{nuevo}
+\textbf{Palabras clave:} procesamiento de imágenes digitales, \emph{inpainting}, difusión, ejemplares, isófotas, MSE y PSNR.
+\end{nuevo}
+
+
+
+\section{Introducción y propuesta del trabajo}
+
+\textbf{Tema.} Restauración de imágenes mediante \emph{inpainting}: dada una imagen en la que falta una región (por un arañazo, una mancha, un texto superpuesto, un objeto que se quiere eliminar, etc.), rellenarla de modo que el resultado resulte visualmente coherente con el resto de la imagen.
+
+\textbf{Fuente científica de partida.} Shanmukhaprasanthi, Rayavarapu, Lavanya y Rao, \emph{A Comprehensive Study of Image Inpainting Techniques with Algorithmic Approach}, 2023 6th International Conference on Information Systems and Computer Networks (ISCON), IEEE, 2023, DOI 10.1109/ISCON57294.2023.10112205 \cite{shanmuka2023}. Es un artículo de revisión: describe varias familias de técnicas, ofrece un esquema de pasos para cada una, compara las cuatro familias en una tabla (su Tabla~I, apdo.~III.A) y propone el PSNR y el MSE como medidas de calidad (apdo.~IV) \cite[apdos.~III y IV]{shanmuka2023}. Nos parecen adecuadas como medidas objetivas, pero por sí solas no recogen la calidad que percibe el ojo, así que las completaremos con la comparación visual.
+
+\textbf{Propuesta.} Siguiendo la orientación de la profesora, elegimos dos algoritmos del artículo y los comparamos en rendimiento (tiempo de cálculo) y resultados (calidad de la reconstrucción, medida con el error cuadrático medio y la relación señal-ruido de pico, y con la comparación visual). Los dos algoritmos son el basado en \textbf{difusión} \cite[apdo.~III.A.1]{shanmuka2023} y el basado en \textbf{ejemplares} \cite[apdo.~III.A.2]{shanmuka2023}. En la sección~\ref{sec:criterios} se justifica la elección. No partimos de ningún repositorio existente: hemos programado ambos algoritmos desde cero. Como base de datos usaremos el conjunto OpenPhoto Restore~\cite{chin2025}, formado por parejas de fotografías originales y versiones dañadas de forma sintética. Usaremos sus imágenes originales, a las que aplicaremos máscaras propias para poder medir el error, y sus versiones dañadas para ejemplos visuales.
+
+\textbf{Motivación.} La restauración de imágenes siempre ha sido algo que a cualquier persona le gustaría hacer, o que ha hecho, con fotos antiguas dañadas, pero nos gustaría entender los algoritmos que siguen estas herramientas y cuáles de ellas son las más eficientes, entendiendo por eficiente la que consigue buena calidad en poco tiempo.
+
+\textbf{Qué aporta nuestro trabajo.} Como el artículo base es una revisión con esquemas generales, estudiaremos los artículos originales de cada método, programaremos ambos mostrando los pasos intermedios y contrastaremos con experimentos propios lo que el artículo afirma.
+
+
+\begin{nuevo}
+\textbf{Cómo está organizado el documento.} Este apartado incluye, además de la propuesta, los objetivos, la planificación y su revisión en este seguimiento. El apartado~\ref{sec:teoria} plantea el problema y explica los dos algoritmos y las medidas de evaluación. El apartado~\ref{sec:implementacion} describe la implementación y las decisiones de diseño, y el apartado~\ref{sec:experimentacion}, la experimentación. Después vienen el manual de usuario (apartado~\ref{sec:manual}), el uso de IA (apartado~\ref{sec:ia}), las conclusiones (apartado~\ref{sec:conclusiones}), la tabla de tiempos (apartado~\ref{sec:tiempos}) y un anexo con los estudios de cada algoritmo (apartado~\ref{sec:anexo}).
+\end{nuevo}
+
+
+\subsection{Objetivos}\label{sec:objetivos}
+
+\begin{enumerate}
+    \renewcommand{\labelenumi}{\textbf{O\arabic{enumi}.}}
+    \item Comprender y explicar de forma didáctica los dos algoritmos elegidos y situarlos dentro de la clasificación del artículo base.
+    \item Preparar un conjunto de imágenes y un generador de máscaras sintéticas (huecos de distinto tamaño y forma, arañazos y regiones grandes) con las que dañar imágenes completas.
+    \item Implementar el algoritmo basado en difusión, empezando por la versión simple y siguiendo con la propagación a lo largo de las isófotas.
+    \item Implementar el algoritmo basado en ejemplares, mostrando los pasos intermedios (borde, prioridades, parche elegido y copiado).
+    \item Evaluar ambos métodos con MSE, PSNR, tiempo de cálculo y comparación visual, experimentando con sus parámetros.
+    \item Contrastar con experimentos las hipótesis H1 a H4 extraídas del artículo.
+    \item Extraer conclusiones sobre cuándo conviene cada método y sus límites.
+    \item Organizar el código en un repositorio de GitHub con \emph{Readme} y carpeta \texttt{images}, y redactar la documentación y la presentación.
+\end{enumerate}
+
+
+\subsection{Planificación inicial}\label{sec:planificacion}
+
+\subsubsection{Reparto de las 50 horas por persona}
+
+\begin{center}
+\begin{tabular}{|l|c|l|}
+\hline
+\textbf{Fase} & \textbf{Horas por persona} & \textbf{Contenido} \\
+\hline
+Fase 1 & 12 & Estudio de la teoría, propuesta, objetivos y planificación \\
+\hline
+Fase 2 & 20 & Implementación y primera versión de la documentación \\
+\hline
+Fase 3 & 18 & Experimentación, conclusiones, documentación y presentación \\
+\hline
+\textbf{Total} & \textbf{50} & \\
+\hline
+\end{tabular}
+\end{center}
+
+Las sesiones de clase dedicadas al trabajo, las indicadas en el calendario publicado en la ev, se contarán dentro de estas horas. Los repartos de tareas de los dos miembros son una estimación para las 50 horas totales, no una declaración de horas ya realizadas, y se ajustarán entre los dos si cambian las necesidades del trabajo.
+
+\subsubsection{Tareas previstas de Juan Luis en difusión y evaluación}
+
+\begin{center}
+\begin{tabular}{|l|p{8.2cm}|c|}
+\hline
+\textbf{Fase} & \textbf{Tarea} & \textbf{Horas} \\
+\hline
+1 & Lectura completa del artículo base y esquema de sus cuatro familias & 3 \\
+1 & Estudio de Bertalmio et al.\ \cite{bertalmio2000} & 5 \\
+1 & Redacción de la propuesta y de los criterios de selección & 2 \\
+1 & Planificación y reparto de tareas con Alejandro & 1 \\
+1 & Preparación del Seguimiento 1 & 1 \\
+\hline
+2 & Crear el repositorio de GitHub con estructura, \emph{Readme} y carpeta \texttt{images} & 2 \\
+2 & Generador de máscaras sintéticas (huecos de distinto tamaño y forma, arañazos) & 4 \\
+2 & Funciones de MSE, PSNR y cronometrado, y tabla de resultados & 3 \\
+2 & Difusión simple iterativa canal a canal & 4 \\
+2 & Propagación a lo largo de las isófotas estilo Bertalmio & 6 \\
+2 & Revisión de objetivos para el Seguimiento 2 & 1 \\
+\hline
+3 & Experimentos de difusión: iteraciones, tamaño y forma de la máscara & 5 \\
+3 & Medición de tiempo y calidad según el tamaño del hueco, comparando con ejemplares & 4 \\
+3 & Redacción de las secciones de difusión y de experimentación & 4 \\
+3 & Diapositivas de difusión y de la evaluación & 3 \\
+3 & Ensayo de la exposición y revisión final & 2 \\
+\hline
+\multicolumn{2}{|r|}{\textbf{Total}} & \textbf{50} \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsubsection{Tareas previstas de Alejandro en ejemplares}
+
+\begin{center}
+\begin{tabular}{|l|p{8.2cm}|c|}
+\hline
+\textbf{Fase} & \textbf{Tarea} & \textbf{Horas} \\
+\hline
+1 & Estudio del artículo de revisión y de su clasificación de métodos & 2 \\
+1 & Estudio del algoritmo de Criminisi et al.\ \cite{criminisi2004} y de su procedimiento & 4 \\
+1 & Comprensión de la confianza, los datos, las isófotas y la búsqueda de parches & 2 \\
+1 & Prueba didáctica de un ejemplo en Python y revisión de sus pasos & 2 \\
+1 & Redacción de la explicación teórica y preparación del seguimiento & 2 \\
+\hline
+2 & Cálculo del borde del hueco y de las normales al contorno & 3 \\
+2 & Implementación de la confianza, los datos y el cálculo de prioridades & 4 \\
+2 & Búsqueda del parche fuente más parecido por SSD y copia & 5 \\
+2 & Bucle principal y actualización de la máscara y la confianza & 4 \\
+2 & Pruebas con imágenes pequeñas y corrección de errores & 3 \\
+2 & Documentación del módulo para el Seguimiento 2 & 1 \\
+\hline
+3 & Experimentos variando el tamaño de parche, el hueco y el tipo de imagen & 5 \\
+3 & Comparación de calidad y tiempos con la difusión & 4 \\
+3 & Discusión de las hipótesis H1 a H4 & 2 \\
+3 & Redacción de resultados y conclusiones de ejemplares & 3 \\
+3 & Preparación de las diapositivas de ejemplares & 3 \\
+3 & Ensayo de la exposición & 1 \\
+\hline
+\multicolumn{2}{|r|}{\textbf{Total}} & \textbf{50} \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Revisión de los objetivos}
+\label{sec:revision}
+
+Estado de cada objetivo del apartado~\ref{sec:objetivos} al final de la Fase~3.
+
+\begin{center}
+\begin{tabular}{|p{1cm}|p{2.6cm}|p{10.2cm}|}
+\hline
+\textbf{Obj.} & \textbf{Estado} & \textbf{Comentario} \\
+\hline
+O1 & Hecho & Los dos algoritmos están explicados paso a paso en el apartado~\ref{sec:teoria}: la difusión (apartados~\ref{sec:difusion} y~\ref{sec:pasoapaso}, con la ecuación y la página de Bertalmio et al.\ junto a cada cosa) y los ejemplares (apartado~\ref{sec:ejemplares}). Los cuadernos 03 y 04 enseñan cada iteración de la difusión con números, isófotas y gradiente. \\
+\hline
+O2 & Hecho & 100 imágenes originales de OpenPhoto Restore con su origen y licencia anotados, y un generador de máscaras (cuadrados, círculos, forma irregular, arañazos y motas) con semilla para repetir los experimentos. Para la experimentación se fijaron 256 píxeles de ancho y 34 fotos clasificadas en lisas, con estructura y con textura. \\
+\hline
+O3 & Hecho & Difusión simple (media de los cuatro vecinos) y propagación a lo largo de las isófotas (Bertalmio), comprobadas con casos calculables a mano. Bertalmio reproduce el ejemplo de la Fig.~4 de su artículo. Hay dos versiones de difusión (ver más abajo). \\
+\hline
+O4 & Hecho & El método de ejemplares está implementado y se ha probado en todos los experimentos; el cuaderno 05 muestra sus pasos intermedios (borde, prioridades, parche elegido y copiado). Se ha revisado el desempate en el código y se conserva la versión usada en los experimentos (apartado~\ref{sec:observaciones}). \\
+\hline
+O5 & Hecho & Los tres métodos se han evaluado con MSE, PSNR, tiempo y comparación visual: experimento principal (34 fotos, 8 máscaras, 816 ejecuciones, apartado~\ref{sec:principal}), huecos grandes (apartado~\ref{sec:grandes}), escenas construidas (apartado~\ref{sec:escenarios}) y estudios de los parámetros de cada algoritmo (apartado~\ref{sec:algoritmos}). \\
+\hline
+O6 & Hecho & Las cuatro hipótesis tienen veredicto con experimentos y contrastes de signos exactos (apartados~\ref{sec:hip-experimentos} y~\ref{sec:hipotesis-veredicto}): H1 refutada, H2 no confirmada, H3 confirmada con curvas cerradas y H4 confirmada solo en parte. \\
+\hline
+O7 & Hecho & Las conclusiones sobre cuándo conviene cada método y sus límites están en el apartado~\ref{sec:conclusiones}. \\
+\hline
+O8 & En curso & El repositorio está publicado en GitHub con \emph{Readme}, estructura, código comentado y modular, cuadernos e imágenes; los cuadernos 07 y 08 repiten los experimentos (apartado~\ref{sec:verificacion}) y el cuaderno 10 permite probar los métodos con fotos propias (apartado~\ref{sec:propia}). Falta cerrar la parte de ejemplares en la documentación y ensayar la presentación. \\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{Veredicto de las hipótesis.} Se detalla en el apartado~\ref{sec:hipotesis-veredicto}.
+
+\begin{center}
+\begin{tabular}{|p{1cm}|p{6.2cm}|p{3.5cm}|p{3.3cm}|}
+\hline
+\textbf{Hip.} & \textbf{Hipótesis} & \textbf{Veredicto} & \textbf{Evidencia} \\
+\hline
+H1 & Los ejemplares aguantan mejor los huecos grandes & Refutada & Peor que la media en 24, 28 y 25 de 30 fotos \\
+\hline
+H2 & La difusión es lenta y los ejemplares rápidos & No confirmada & Con 128~px, media 4~s, Bertalmio 38~s y ejemplares 35~s \\
+\hline
+H3 & La difusión falla con bordes curvos & Confirmada con curvas cerradas & Bertalmio pierde con radio 12 \\
+\hline
+H4 & Ejemplares, estructura y textura; difusión, estructura & Parcial & Ejemplares gana con ruido de hasta 20 niveles \\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{Qué cambia respecto a la propuesta.}
+\begin{itemize}
+    \item \textbf{Dos versiones de difusión.} Seguimos comparando dos algoritmos, difusión frente a ejemplares. Dentro de la difusión hay ahora dos versiones: la media (versión base) y la de Bertalmio. Los resultados se pueden presentar con tres curvas, pero la media es el escalón previo de la difusión, no un tercer algoritmo.
+    \item \textbf{Imágenes de la experimentación.} Hay 100 originales guardadas, pero Bertalmio tarda varios segundos por caso (unos 38~s con un hueco de 128 píxeles, tabla~\ref{tab:grandes}) y cada foto se prueba con varias máscaras, así que se fijó un subconjunto de 34 fotos reducidas a 256 píxeles de ancho. Las 100 siguen disponibles.
+    \item \textbf{Horas.} En la planificación inicial no había horas para redactar la primera versión de la documentación; se sacan de las tareas de la Fase~2. Hemos dedicado 21~h a la Fase~2, una más de las 20 previstas, de las que 3,5~h son de redacción del documento.
+    \item \textbf{Decisiones nuestras en Bertalmio} (el artículo no las fija): el hueco parte del resultado de la difusión simple, los valores se llevan a la escala de 0 a 1, el número de pasos del preproceso es una elección nuestra, el modelo de color es nuestra lectura de la Fig.~3 y la difusión se aplica solo dentro del hueco. No usamos multirresolución.
+\end{itemize}
+
+\section{Planteamiento teórico}\label{sec:teoria}
+
+\subsection{Formulación del problema}
+
+Sea $I$ una imagen y $\Omega$ la región a reconstruir (la máscara). Llamamos $\Phi = I \setminus \Omega$ a la región conocida y $\partial\Omega$ al borde del hueco. El problema consiste en asignar un valor a cada píxel de $\Omega$ usando la información de $\Phi$. Es un problema mal planteado: hay muchas soluciones posibles, por lo que cada método introduce una hipótesis distinta sobre cómo se comporta la imagen (continuidad de las líneas de nivel, repetición de texturas, etc.).
+
+\begin{figure}[htbp]
+\begin{figuranueva}
+\includegraphics[width=\textwidth]{figuras/teoria_hueco.png}
+\end{figuranueva}
+\caption{Esquema del problema: una foto $I$, su hueco $\Omega$ (los píxeles que faltan), el borde del hueco $\partial\Omega$ y la región conocida $\Phi$, de la que se obtiene toda la información para rellenar.}
+\label{fig:hueco}
+\end{figure}
+
+\subsection{Dilema según el artículo base}
+
+El artículo distingue dos tipos de técnicas: las \emph{convencionales} y las basadas en \emph{aprendizaje profundo} \cite[apdo.~III]{shanmuka2023}. Entre las convencionales separa tres: difusión, ejemplares y convolución \cite[apdo.~III.A]{shanmuka2023}. En resumen, dice lo siguiente (Tabla~I del artículo \cite[apdo.~III.A]{shanmuka2023}, expresado con nuestras palabras):
+
+\begin{center}
+\begin{tabular}{|p{3cm}|p{2.2cm}|p{2.2cm}|p{2.2cm}|p{2.2cm}|}
+\hline
+ & \textbf{Difusión} & \textbf{Ejemplares} & \textbf{Convolución} & \textbf{Profundo} \\
+\hline
+Tamaño del hueco & pequeño & grande & grande & grande \\
+\hline
+Información que reconstruye & estructura & estructura y textura & textura y estructura & estructura y textura \\
+\hline
+Imágenes necesarias & una & una & una & una base de datos \\
+\hline
+Tiempo de cálculo & alto & bajo & bajo & muy alto \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Criterios de selección de los dos algoritmos}
+\label{sec:criterios}
+
+\begin{center}
+\begin{tabular}{|p{3.2cm}|p{2.1cm}|p{2.1cm}|p{2.1cm}|p{2.1cm}|}
+\hline
+\textbf{Criterio} & \textbf{Difusión} & \textbf{Ejemplares} & \textbf{Convolución} & \textbf{Profundo} \\
+\hline
+Programable en 50 h por persona & sí & sí & sí & no: requiere entrenar \\
+\hline
+Necesita datos de entrenamiento & no & no & no & sí \\
+\hline
+Contraste con el otro método según la Tabla~I & muy alto & muy alto & medio: se parece a la difusión & alto \\
+\hline
+Da hipótesis comprobables & sí & sí & sí & sí, pero no se puede contrastar sin entrenar \\
+\hline
+\end{tabular}
+\end{center}
+
+Elegimos la difusión y los ejemplares porque son las dos familias convencionales más opuestas según la Tabla~I (tamaño del hueco, tipo de información que reconstruyen y tiempo de cálculo), porque se pueden implementar sin datos de entrenamiento dentro de las 50 horas por persona y porque sus afirmaciones se pueden contrastar con experimentos propios. La convolución se descarta por parecerse demasiado a la difusión y el aprendizaje profundo se descarta porque requiere entrenar y el propio artículo señala su coste de cálculo y de memoria como problema \cite[apdo.~V]{shanmuka2023}.
+
+\subsection{Algoritmo basado en difusión}\label{sec:difusion}
+
+\textbf{Idea.} Propagar de forma suave, desde el borde del hueco hacia dentro, la información de los píxeles conocidos. El artículo base atribuye el método a Bertalmio et al. \cite[apdo.~III.A.1]{shanmuka2023}. Este se apoya en ecuaciones en derivadas parciales \cite[sec.~5, p.~421]{bertalmio2000} y propaga la información a lo largo de las \emph{isófotas}, las líneas de igual valor de gris \cite[sec.~2, p.~418]{bertalmio2000}. La idea de prolongar hacia dentro las isófotas que llegan al borde del hueco, manteniendo su ángulo de llegada, está en \cite[sec.~3.1, p.~418]{bertalmio2000}. La única entrada del método es la imagen y la máscara que dibuja el usuario \cite[sec.~3.3, p.~419]{bertalmio2000}.
+
+\textbf{Pasos que describe el artículo base \cite[apdo.~III.A.1]{shanmuka2023}.}
+\begin{enumerate}
+    \item Marcar la parte dañada de la imagen (la máscara) y delimitar su anchura y su extensión en filas y columnas.
+    \item Tratar cada canal (R, G, B) por separado.
+    \item Filtrar y difundir los píxeles del canal dentro de la región a rellenar.
+    \item Repetir el proceso para todos los píxeles de la región.
+\end{enumerate}
+
+\textbf{Formulación según Bertalmio et al.} El método actualiza la imagen solo dentro del hueco con $I^{n+1}=I^{n}+\Delta t\,I_t^{n}$ \cite[ecs.~(1) y (4), pp.~418--419]{bertalmio2000}, donde la actualización es $I_t=\delta L\cdot N$ \cite[ec.~(2), p.~419]{bertalmio2000}: se propaga una medida de suavidad $L$ en la dirección $N$ de las isófotas. Con la notación $\nabla L$ en lugar de $\delta L$, que el propio artículo admite \cite[nota~5, p.~419]{bertalmio2000}, y escribiendo las derivadas en forma continua, la idea de propagar la medida de suavidad $L=\Delta I$ a lo largo de las isófotas se resume en
+\begin{equation}
+\frac{\partial I}{\partial t}=\nabla^{\perp} I\cdot\nabla(\Delta I),
+\end{equation}
+donde:
+\begin{itemize}
+    \item $I$ es la imagen, vista como una función que da la intensidad de cada píxel. En Bertalmio et al. el color se trata como tres planos independientes de un modelo parecido a LUV \cite[p.~420, Fig.~3]{bertalmio2000}; el artículo base habla de los canales R, G y B \cite[apdo.~III.A.1]{shanmuka2023}.
+    \item $t$ es un tiempo ficticio: indica el paso de iteración $n$ con el que la imagen va cambiando mientras se rellena el hueco \cite[sec.~3.2, p.~418]{bertalmio2000}.
+    \item $\dfrac{\partial I}{\partial t}$ es cuánto cambia la imagen en cada paso, es decir, lo que se suma a $I$ en cada iteración \cite[ec.~(1), p.~418]{bertalmio2000}.
+    \item $\nabla$ es el gradiente: el vector, formado por las derivadas parciales respecto a $x$ y a $y$, que apunta hacia donde la intensidad crece más deprisa.
+    \item $\nabla^{\perp} I$ es el gradiente girado 90 grados, por ejemplo $\left(-\dfrac{\partial I}{\partial y},\ \dfrac{\partial I}{\partial x}\right)$. Es perpendicular al gradiente y por eso apunta a lo largo de las isófotas, las líneas de igual intensidad \cite[sec.~3.2, p.~419; ec.~(8), p.~420]{bertalmio2000}.
+    \item $\Delta I$ es el laplaciano de la imagen, $\dfrac{\partial^2 I}{\partial x^2}+\dfrac{\partial^2 I}{\partial y^2}$. Es grande donde la imagen cambia bruscamente y pequeño donde es suave, por eso se usa como medida de suavidad $L$ \cite[sec.~3.2, p.~419; ec.~(7), p.~420]{bertalmio2000}.
+    \item $\nabla(\Delta I)$ es el gradiente de esa medida: indica en qué dirección cambia más la suavidad \cite[ec.~(6), p.~420]{bertalmio2000}.
+    \item El punto $\cdot$ es el producto escalar: se queda con la parte de $\nabla(\Delta I)$ que va en la dirección de las isófotas \cite[ec.~(9), p.~420]{bertalmio2000}.
+\end{itemize}
+En palabras: en cada paso la imagen cambia según cómo varía la suavidad a lo largo de las líneas de igual intensidad, de modo que la información entra en el hueco siguiendo esas líneas. Bertalmio et al. no escriben esta ecuación continua tal cual: la hemos obtenido nosotros juntando su ecuación~(2) con $L=I_{xx}+I_{yy}$ y $N=\nabla^{\perp}I$ \cite[sec.~3.2, p.~419]{bertalmio2000}. Tampoco aparece en el artículo base \cite{shanmuka2023}, que solo dice que el método usa ecuaciones en derivadas parciales e isófotas. Un resultado que nos interesa es el estado estacionario: cuando $I_t=0$, la suavidad es constante a lo largo de las isófotas \cite[pp.~419--420]{bertalmio2000}.
+
+\begin{figure}[htbp]
+\begin{figuranueva}
+\includegraphics[width=0.6\textwidth]{figuras/teoria_isofotas.png}
+\end{figuranueva}
+\caption{Esquema ilustrativo: isófotas, gradiente y dirección $N$ sobre un borde inclinado y suave. El gradiente apunta hacia donde la imagen cambia más deprisa, y $N$ es ese gradiente girado 90 grados, así que va a lo largo de la isófota. Las líneas dentro del hueco $\Omega$ muestran cómo serían en la imagen sana: son las que el método tiene que prolongar desde fuera.}
+\label{fig:isofotas}
+\end{figure}
+
+Como punto de partida didáctico hemos implementado primero la difusión más simple, que sustituye iterativamente cada píxel del hueco por la media de sus cuatro vecinos,
+\begin{equation}
+I^{t+1}(p)=\frac{1}{4}\sum_{q\in N_4(p)} I^{t}(q), \qquad p\in\Omega,
+\end{equation}
+donde:
+\begin{itemize}
+    \item $p$ es un píxel del hueco y $\Omega$ es el conjunto de todos los píxeles del hueco.
+    \item $t$ es el número de iteración: $I^{t}$ es la imagen antes de ese paso e $I^{t+1}$ la imagen después.
+    \item $N_4(p)$ son los cuatro vecinos de $p$ (arriba, abajo, izquierda y derecha) y $q$ es cada uno de ellos.
+    \item $\sum$ suma los valores de esos cuatro vecinos y $\frac{1}{4}$ convierte la suma en una media.
+\end{itemize}
+Los píxeles conocidos se mantienen fijos. Esta fórmula es una propuesta de partida, sugerida por la IA y verificada por nosotros (apartado~\ref{sec:ia}): es la iteración más sencilla de la difusión, porque la media de los cuatro vecinos es $I+\tfrac14\Delta I$, es decir, el píxel más un cuarto de su laplaciano, y repetida hasta que deja de cambiar da la solución de la ecuación de Laplace dentro del hueco. No es el método de Bertalmio ni aparece en el artículo base. Después hemos implementado la propagación a lo largo de las isófotas.
+
+\begin{nuevo}
+\textbf{Ejemplo con números.} Sea una imagen de $3\times 3$ cuyo píxel central es un hueco que vale 0, y cuyos cuatro vecinos valen 20 (arriba), 80 (abajo), 40 (izquierda) y 60 (derecha). La media de los vecinos es $(20+80+40+60)/4=50$. Con la otra forma de escribirlo, el laplaciano del centro es $20+80+40+60-4\cdot 0=200$ y $I+\tfrac14\Delta I=0+\tfrac14\cdot 200=50$: sale lo mismo. En la iteración siguiente, el centro vale 50, y sus vecinos conocidos no han cambiado.
+\end{nuevo}
+
+\textbf{Parámetros.} Número de iteraciones, tamaño y forma de la máscara y, en la versión con isófotas, el paso temporal.
+
+\textbf{Limitaciones según el artículo.} Da un resultado borroso en huecos grandes y trabaja a nivel de píxel; no es adecuado para bordes curvos porque los prolonga en línea recta.
+
+\subsection{Los algoritmos de difusión paso a paso}\label{sec:pasoapaso}
+
+Este apartado describe, en el orden en que los ejecuta el programa, qué hace cada uno de los dos algoritmos de difusión. Entre paréntesis se indica la función de \texttt{src/} donde está cada paso, para poder seguirlo en el código.
+
+\subsubsection{La media de los cuatro vecinos (\texttt{difusion.difusion\_simple})}
+
+\begin{enumerate}
+    \item \textbf{Entrada y comprobaciones.} Se recibe la imagen dañada y la máscara (verdadero en el hueco). Se comprueba que tienen el mismo tamaño y que el hueco ni está vacío ni cubre toda la imagen. Lo que haya dentro del hueco en la imagen dañada no importa.
+    \item \textbf{Zona de trabajo.} Se busca el rectángulo más pequeño que contiene el hueco y se le añade un píxel de margen, para que los píxeles de la orilla tengan sus cuatro vecinos. El resto de la imagen no se toca ni se calcula.
+    \item \textbf{Valor de partida.} Todos los píxeles del hueco empiezan con el mismo valor: la media de los píxeles conocidos de la zona de trabajo, canal por canal.
+    \item \textbf{Una iteración} (\texttt{un\_paso}). Para cada píxel del hueco se suman sus cuatro vecinos (arriba, abajo, izquierda y derecha) y se divide entre 4. Todos los píxeles se calculan a la vez, a partir de los valores de la iteración anterior. Los píxeles conocidos no cambian nunca.
+    \item \textbf{Parada.} Se mide cuánto ha cambiado el píxel que más ha cambiado. Si es menos de 0,01 niveles de gris, se para; si no, se vuelve al paso~4, hasta un máximo de iteraciones.
+    \item \textbf{Salida.} Se copian los valores del hueco sobre la imagen original, redondeados al tipo de dato de entrada, y se devuelve la imagen junto con el número de iteraciones hechas.
+\end{enumerate}
+
+El efecto de cada iteración es que la información de los píxeles conocidos de la orilla avanza un píxel hacia dentro del hueco. Por eso el número de iteraciones crece con el tamaño del hueco, y por eso el resultado es un degradado suave entre los bordes: no puede inventar un borde, una línea o una textura que no esté en la orilla. El ejemplo con números de $3\times 3$ del apartado anterior es una iteración de este algoritmo.
+
+\subsubsection{Propagación a lo largo de las isófotas (\texttt{bertalmio.bertalmio})}
+
+\textbf{Preparación} (se hace una sola vez):
+\begin{enumerate}
+    \item \textbf{Entrada, comprobaciones y zona de trabajo.} Como en la media, pero con un margen de 3 píxeles, porque los cálculos de cada píxel usan vecinos hasta a dos píxeles de distancia.
+    \item \textbf{Valor de partida del hueco:} el resultado de la difusión simple. Así las isófotas ya cruzan el hueco y la propagación puede seguirlas; con un valor plano, la información apenas entra (apartado~\ref{sec:decisiones}).
+    \item \textbf{Escala.} Los valores se dividen entre 255 para trabajar entre 0 y 1; con 0 a 255 el paso temporal $\Delta t=0{,}1$ es demasiado grande y el cálculo se dispara.
+    \item \textbf{Color.} Si la imagen es en color, se pasa al modelo de color del artículo, y cada plano se trata por separado.
+    \item \textbf{Borde.} Se añade un borde que repite los valores de la orilla de la imagen, para que los cálculos de los píxeles de la orilla tengan vecinos.
+    \item \textbf{Preproceso.} Cinco pasos de difusión (descritos abajo) sobre toda la zona, para que el ruido no estropee la dirección de las isófotas.
+\end{enumerate}
+
+\textbf{Bucle principal.} Se repiten \emph{ciclos}; cada ciclo son 15 pasos de inpainting seguidos de 2 pasos de difusión, siempre con $\Delta t=0{,}1$. Se para cuando, en un ciclo, ningún píxel del hueco cambia más de 0,01 niveles de gris, o al llegar a 600 ciclos (figura~\ref{fig:flujo}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=7mm, every node/.style={font=\small},
+    caja/.style={draw, rounded corners, align=center, minimum width=7.2cm, minimum height=7mm, fill=blue!6},
+    flecha/.style={-{Stealth[length=2.5mm]}, thick}]
+\node[caja] (a) {Preparación: zona, valor de partida, escala, color, preproceso};
+\node[caja, below=of a] (b) {15 pasos de inpainting (solo dentro del hueco)};
+\node[caja, below=of b] (c) {2 pasos de difusión (solo dentro del hueco)};
+\node[caja, below=of c, fill=orange!12] (d) {\textquestiondown{}Ningún píxel del hueco cambia más de 0,01\\ o se han hecho 600 ciclos?};
+\node[caja, below=of d] (e) {Deshacer color y escala; devolver la imagen\\ tocando solo el hueco};
+\draw[flecha] (a) -- (b);
+\draw[flecha] (b) -- (c);
+\draw[flecha] (c) -- (d);
+\draw[flecha] (d) -- node[right]{sí} (e);
+\draw[flecha] (d.east) -- ++(1.1,0) |- node[near start, right]{no: otro ciclo} (b.east);
+\end{tikzpicture}
+\caption{Esquema del algoritmo de Bertalmio tal como está programado.}
+\label{fig:flujo}
+\end{figure}
+
+\textbf{Un paso de inpainting} (\texttt{paso\_inpainting}). Se calcula a la vez para todos los píxeles del hueco, a partir de la imagen del paso anterior:
+\begin{enumerate}
+    \item \textbf{Suavidad $L$} (\texttt{laplaciano}): suma de los cuatro vecinos menos cuatro veces el píxel \cite[ec.~(7), p.~420]{bertalmio2000}, que es la máscara del laplaciano digital de los apuntes de la asignatura \cite[diap.~85]{tema3}. Es grande donde la imagen cambia bruscamente.
+    \item \textbf{Cambio de $L$ entre vecinos} $\delta L$: la diferencia de $L$ entre el vecino de abajo y el de arriba, y entre el de la derecha y el de la izquierda \cite[ec.~(6), p.~420]{bertalmio2000}. Indica hacia dónde crece la suavidad.
+    \item \textbf{Dirección de las isófotas $N$} (\texttt{direccion\_isofotas}): el gradiente de la imagen (diferencias centrales; el gradiente digital está en \cite[diap.~63--66]{tema3}), girado 90 grados y dividido por su módulo, de modo que tiene longitud 1 \cite[ec.~(8), p.~420]{bertalmio2000}. Donde el gradiente es cero no hay dirección y $N=0$.
+    \item \textbf{$\beta=\delta L\cdot N$:} producto escalar de los dos vectores. Es cuánto cambia la suavidad a lo largo de la isófota \cite[ec.~(9), p.~420]{bertalmio2000}.
+    \item \textbf{Módulo del gradiente $|\nabla I|$ con limitadores de pendiente.} Se calcula con diferencias hacia atrás y hacia delante, quedándose con el mínimo o el máximo de cada una y 0, y una versión distinta según $\beta$ sea positivo o negativo. Con diferencias centrales el esquema sería inestable \cite[ec.~(10), p.~420]{bertalmio2000}. Nuestra explicación, que no está en el artículo: con los limitadores, el valor nuevo es una mezcla del píxel y de sus vecinos más claros (o más oscuros), con pesos positivos, y por eso no se sale del rango de los valores del entorno si $\Delta t\,|\beta|$ es menor que 1/2 aproximadamente (una cota que hemos deducido y comprobado con el script, no sacada de ninguna fuente). Lo comprobamos con \texttt{src/estabilidad\_bertalmio.py}: en 1500 pasos de propagación, con diferencias centrales el cálculo se dispara (en el paso 690 con valores entre 0 y 1) y con los limitadores es estable, siempre que los valores vayan de 0 a 1; con 0 a 255 se dispara también con los limitadores.
+    \item \textbf{Actualización:} $I_t=\beta\,|\nabla I|$, y $I\leftarrow I+\Delta t\,I_t$ solo en los píxeles del hueco \cite[ecs.~(4) y~(5), p.~419]{bertalmio2000}.
+\end{enumerate}
+
+\textbf{Un paso de difusión} (\texttt{paso\_difusion}). Para cada píxel de la región se calcula la curvatura de su isófota con derivadas centrales, $\dfrac{I_{xx}I_y^2-2I_xI_yI_{xy}+I_{yy}I_x^2}{I_x^2+I_y^2}$, y se suma $\Delta t$ veces ese valor \cite[ec.~(3), p.~419]{bertalmio2000}. Esto suaviza las isófotas que han quedado en escalones o con ruido. Donde el gradiente es cero no se hace nada. En nuestra versión se aplica solo dentro del hueco (en el preproceso, en toda la zona).
+
+\textbf{Salida.} Se recorta el borde añadido, se deshacen el color y la escala, se redondea al tipo de dato de entrada y se copian los valores solo sobre el hueco. Los píxeles conocidos son siempre los originales.
+
+\textbf{Qué diferencia a este método de la media.} En cada paso, el valor de un píxel cambia en función de cómo varía la suavidad \emph{a lo largo} de la dirección de las isófotas (paso~4), no de la media de sus vecinos. Por eso puede prolongar una línea o un borde que llega a la orilla, cosa que la media no hace. La contrapartida es que necesita muchos más pasos por ciclo, y que depende de que la dirección $N$ calculada en la orilla sea fiable.
+
+
+\subsection{Algoritmo basado en ejemplares}\label{sec:ejemplares}
+
+\textbf{Idea e intuición.} Rellenar el hueco copiando parches de la parte conocida de la imagen, empezando por los puntos del borde con más prioridad. El artículo describe un método de este tipo que se corresponde con el de Criminisi, Pérez y Toyama \cite{criminisi2004} (su texto cita esa referencia). La región dañada se indica mediante una \emph{máscara}: el algoritmo no detecta automáticamente qué píxeles están dañados. Una primera idea sería usar el color de los vecinos, pero en huecos amplios o con texturas esto puede emborronar el resultado. Si la textura o la estructura aparece en otra zona de la imagen, podemos aprovecharla para completar el hueco.
+
+\textbf{Parche objetivo y parche fuente.} Un \emph{parche} $\Psi_p$ es una pequeña ventana de píxeles, normalmente cuadrada; por ejemplo, de $9\times 9$. El \emph{parche objetivo} está centrado en un píxel del borde $\partial\Omega$ y contiene datos conocidos y desconocidos. El \emph{parche fuente} está por completo en la región conocida $\Phi$ y proporciona los píxeles que se copiarán.
+
+\textbf{Funcionamiento iterativo según Criminisi et al.~\cite{criminisi2004}.}
+\begin{enumerate}
+    \item Localizar el borde del hueco $\partial\Omega$ y considerar los parches centrados allí.
+    \item Calcular una prioridad para cada parche: no todos son igual de importantes.
+    \item Seleccionar el parche objetivo de mayor prioridad.
+    \item Buscar en $\Phi$ el parche fuente más parecido, comparando solamente los píxeles que todavía se conocen en el parche objetivo.
+    \item Copiar \emph{solo} los píxeles desconocidos y actualizar la máscara y la confianza.
+    \item Recalcular el borde y las prioridades, y repetir hasta rellenar el hueco.
+\end{enumerate}
+
+\textbf{Prioridad.} Se quiere favorecer tanto un parche con información suficiente como otro situado en un lugar relevante para continuar estructuras de la imagen. Por ello, la prioridad de un parche centrado en $p$ es
+\begin{equation}\label{eq:prioridad}
+P(p)=C(p)\,D(p),
+\end{equation}
+donde $C(p)$ es el término de \emph{confianza} y $D(p)$ es el término de \emph{datos}.
+
+\textbf{Término de confianza.} Su expresión es
+\begin{equation}\label{eq:confianza}
+C(p)=\frac{\displaystyle\sum_{q\in\Psi_p\cap(\mathcal{I}\setminus\Omega)}C(q)}{|\Psi_p|}.
+\end{equation}
+Aquí $\Psi_p$ es el parche centrado en $p$, $q$ recorre sus píxeles conocidos, $\mathcal{I}\setminus\Omega$ es la región conocida en la iteración actual y $|\Psi_p|$ es el número total de píxeles del parche. Inicialmente, $C(q)=1$ en los píxeles conocidos y $C(q)=0$ en el hueco. Por tanto, en la primera iteración la confianza del parche es la proporción de píxeles conocidos. Después, los píxeles reconstruidos reciben la confianza calculada para el parche que los ha rellenado y esta queda fijada. La región fuente $\Phi=\mathcal{I}\setminus\Omega_0$ permanece fija; la región conocida actual $\mathcal{I}\setminus\Omega$ incluye también píxeles reconstruidos. Por tanto, en la suma no debe usarse únicamente $\Phi$.
+
+\textbf{Término de datos.} Favorece la prolongación de estructuras que llegan al borde de la región desconocida:
+\begin{equation}\label{eq:datos}
+D(p)=\frac{|\nabla I_p^{\perp}\cdot n_p|}{\alpha}.
+\end{equation}
+$\nabla I_p$ es un gradiente de intensidad estimado a partir de la información conocida, $\nabla I_p^{\perp}$ es su dirección perpendicular (la de la isófota), $n_p$ es la normal al borde del hueco y $\alpha$ es un factor de normalización (255 para intensidades de 8 bits). El producto escalar da más peso a los puntos donde una estructura puede prolongarse hacia el interior.
+
+\textbf{Elección del parche fuente.} Tras escoger el parche objetivo $\Psi_{\hat p}$, se busca un parche fuente $\Psi_q\subset\Phi$ que minimice la diferencia respecto de la parte ya conocida del objetivo:
+\begin{equation}\label{eq:busqueda}
+\Psi_{\hat q}=\underset{\Psi_q\subset\Phi}{\arg\min}\ d(\Psi_{\hat p},\Psi_q).
+\end{equation}
+En el artículo la distancia $d$ es la \emph{suma de diferencias al cuadrado} (SSD) sobre las posiciones conocidas del parche objetivo, en el espacio de color CIE Lab. La SSD evita cancelaciones entre diferencias de signo opuesto y penaliza especialmente las discrepancias grandes. $\arg\min$ significa que elegimos el parche candidato cuya diferencia sea mínima. Se copian únicamente los píxeles ausentes y se les asigna la confianza $C(\hat p)$ del parche objetivo elegido; a continuación se actualizan la máscara, el borde y las prioridades. Estas fórmulas no aparecen en el artículo base \cite{shanmuka2023}, que solo describe con palabras que la prioridad es el producto de un término de confianza y un término de datos; proceden del método de Criminisi et al.~\cite{criminisi2004}.
+
+\textbf{Parámetros.} Tamaño del parche (el principal), tamaño y forma del hueco. El artículo propone por defecto $9\times 9$ píxeles; sugiere adaptar la ventana al tamaño de los elementos de textura.
+
+\textbf{Coste computacional.} Si la imagen tiene $N$ píxeles, hay $B$ centros de frontera, $S$ parches fuente válidos y cada parche tiene lado $k$, calcular las prioridades cuesta $O(N+Bk^2)$ en nuestra implementación (incluidos los mapas de gradientes y normales). La búsqueda exhaustiva cuesta $O(Sk^2)$ por iteración. Con $T$ iteraciones, el coste queda acotado por $O(TNk^2)$, puesto que $S,B\leq N$. Si inicialmente faltan $M$ píxeles, $T\leq M$; para $k$ fijo, la cota superior es $O(MN)$. La búsqueda por lotes reduce el uso de memoria, pero no cambia el número de candidatos evaluados.
+
+\textbf{Limitaciones.} Según el artículo requiere mucho cálculo; su ventaja es que reconstruye regiones grandes y mantiene estructura y textura. Además, el tamaño del parche puede cambiar los resultados: los pequeños se adaptan a detalles locales, mientras que los grandes contienen más contexto pero pueden encajar peor. Se depende de que existan zonas con textura o estructuras similares en la imagen, una búsqueda exhaustiva de parches puede ser costosa y los errores de una iteración pueden propagarse a las siguientes. Son cuestiones que comprobaremos en los experimentos.
+
+\subsection{Hipótesis a contrastar}\label{sec:hipotesis}
+
+A partir de lo que afirma el artículo:
+\begin{itemize}
+    \item \textbf{H1.} La difusión funciona bien con huecos pequeños y se degrada, emborronando, al crecer el hueco; los ejemplares mantienen mejor el resultado en huecos grandes.
+    \item \textbf{H2.} Tiempo de cálculo: el artículo asigna tiempo alto a la difusión y bajo a los ejemplares, pero cita a la vez el alto coste de cálculo de los ejemplares como desventaja. Mediremos cómo crece el tiempo con el tamaño del hueco y de la imagen.
+    \item \textbf{H3.} La difusión reconstruye mal los bordes curvos que cruzan el hueco.
+    \item \textbf{H4.} Los ejemplares reconstruyen estructura y textura; la difusión, sobre todo estructura.
+\end{itemize}
+
+\subsection{Cómo medir rendimiento y resultados}\label{sec:medir}
+
+El artículo base propone el error cuadrático medio y el PSNR, y da sus fórmulas \cite[ecs.~(1) y (2), apdo.~IV]{shanmuka2023}. Para evaluar partimos de una imagen completa $I_1$, la dañamos con una máscara conocida y comparamos el resultado $I_2$ con la original:
+\begin{equation}
+\mathrm{MSE}=\frac{1}{M\,N}\sum_{m,n}\bigl[I_1(m,n)-I_2(m,n)\bigr]^2,\qquad
+\mathrm{PSNR}=10\log_{10}\frac{R^2}{\mathrm{MSE}},
+\end{equation}
+donde:
+\begin{itemize}
+    \item $I_1$ es la imagen original completa, antes de dañarla, e $I_2$ es la imagen restaurada, el resultado del método.
+    \item $(m,n)$ es la posición de un píxel: fila $m$ y columna $n$. $M$ y $N$ son el número de filas y de columnas, así que $M\,N$ es el número total de píxeles.
+    \item $I_1(m,n)-I_2(m,n)$ es el error en un píxel: la diferencia entre el valor original y el restaurado. Se eleva al cuadrado para que los errores positivos y negativos no se compensen y para que los errores grandes pesen más.
+    \item $\sum_{m,n}$ suma ese error al cuadrado de todos los píxeles. Dividir entre $M\,N$ lo convierte en una media, y eso es el $\mathrm{MSE}$, el error cuadrático medio. Vale 0 si las dos imágenes son iguales y crece cuanto más se parecen menos.
+    \item $\mathrm{PSNR}$ es la relación señal-ruido de pico y se mide en decibelios (dB). Compara el mayor valor posible de un píxel con el error medio.
+    \item $R$ es el rango de valores del tipo de dato, es decir, el mayor valor que puede tener un píxel (255 en imágenes de 8 bits). $R^2/\mathrm{MSE}$ dice cuántas veces es mayor la señal máxima que el error, y $10\log_{10}$ pasa esa proporción a decibelios.
+\end{itemize}
+En resumen, un $\mathrm{MSE}$ bajo y un $\mathrm{PSNR}$ alto significan que la imagen restaurada se parece mucho a la original. Mediremos además el \textbf{tiempo de cálculo} y complementaremos con la comparación visual. Nos limitamos a estas métricas, que son las del artículo base.
+
+
+
+\section{Implementación}
+\label{sec:implementacion}
+
+\subsection{Tecnologías y organización}
+
+Programamos en Python (probado con la versión 3.14) con NumPy, para todos los cálculos con matrices; OpenCV, solo para leer imágenes, cambiarles el tamaño y pasarlas de BGR a RGB; Matplotlib, para dibujar; y cuadernos de Jupyter, para que la teoría y el código vayan juntos. No usamos ninguna función de \emph{inpainting} ya hecha, y no partimos de ningún repositorio existente: el código es nuestro, escrito con ayuda de IA (apartado~\ref{sec:ia}).
+
+El repositorio tiene un \emph{Readme} con las instrucciones para ejecutarlo, un archivo con las versiones de las librerías, y tres carpetas: \texttt{src}, con un módulo por cada parte; \texttt{notebooks}, con un cuaderno por módulo que explica y prueba cada función; e \texttt{images}, con las imágenes y su origen y licencia. El repositorio está en \url{https://github.com/Juarodart/PID-restauracion}.
+
+
+
+\begin{nuevo}
+La figura~\ref{fig:recorrido} resume el recorrido que sigue una imagen, con el módulo que hace cada paso.
+\end{nuevo}
+
+\begin{figure}[htbp]
+\begin{figuranueva}
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[font=\small, caja/.style={draw,rounded corners,align=center,minimum height=11mm,fill=white}, flecha/.style={-{Stealth[length=2.5mm]},thick}]
+\node[caja] (sana) {Foto sana\\(\texttt{images/})};
+\node[caja,right=9mm of sana] (masc) {Foto dañada\\(\texttt{mascaras.py})};
+\node[caja,right=9mm of masc] (alg) {Algoritmo\\\texttt{difusion.py}\\\texttt{bertalmio.py}\\ejemplares};
+\node[caja,right=9mm of alg] (rest) {Foto restaurada};
+\node[caja,below=12mm of alg] (met) {Métricas: MSE, PSNR, tiempo\\(\texttt{metricas.py})};
+\draw[flecha] (sana)--(masc);
+\draw[flecha] (masc)--(alg);
+\draw[flecha] (alg)--(rest);
+\draw[flecha] (rest) |- (met);
+\draw[flecha] (sana) |- (met);
+\end{tikzpicture}}
+\end{figuranueva}
+\caption{Recorrido de una imagen y módulo de \texttt{src/} que interviene en cada paso. La métrica compara la foto restaurada con la foto sana.}
+\label{fig:recorrido}
+\end{figure}
+
+\subsection{Imágenes y máscaras}
+\begin{nuevo}
+Cuaderno: \texttt{notebooks/01\_mascaras.ipynb}.
+\end{nuevo}
+
+Las imágenes son 100 originales del conjunto OpenPhoto Restore \cite{chin2025}, elegidas al azar de su subconjunto de prueba. Su origen y su licencia (CC BY 4.0, fotografías de Unsplash) están anotados junto a ellas. Las máscaras son propias, para poder medir el error: dañamos una foto sana con una máscara conocida y comparamos el resultado con la original.
+
+El generador crea cada forma con una condición geométrica sencilla que se comprueba para cada píxel de la imagen: un hueco circular son los píxeles cuya distancia al centro es como mucho el radio; un cuadrado se define por su lado y su centro, y se recorta si se sale de la imagen; un arañazo son los píxeles cuya distancia a un segmento es como mucho la mitad del grosor; las motas son varios círculos pequeños con el centro al azar, siempre dentro de la imagen; y la forma irregular es la unión de seis círculos solapados, con el centro y el radio al azar alrededor de un punto. Las formas con azar reciben una \emph{semilla}, de modo que se pueden repetir exactamente las mismas máscaras en todos los experimentos. Una función aparte \emph{aplica} la máscara a una foto sana: pone los píxeles del hueco en blanco y devuelve una copia, sin tocar la original, de modo que siempre tenemos la foto original para comparar con el resultado.
+
+\subsection{Métricas y tiempos}
+\begin{nuevo}
+Teoría: apartado~\ref{sec:medir}. Cuaderno: \texttt{notebooks/02\_metricas.ipynb}.
+\end{nuevo}
+
+El MSE y el PSNR son los del artículo base \cite[ecs.~(1) y (2), apdo.~IV]{shanmuka2023}. Se pueden calcular sobre toda la imagen o solo sobre el hueco; esto último es importante porque, cuando el hueco es una pequeña parte de la foto, el error de la imagen entera lo diluye. Se calculan en decimales. Las fotos que leemos de los archivos JPEG son enteros de 8 bits (un byte por canal, de 0 a 255), y OpenCV y NumPy las mantienen con ese tipo en memoria. Con ese tipo, una resta como $10-12$ no da $-2$ sino 254, porque el resultado da la vuelta al pasar de 0; por eso, antes de restar, se pasa a decimales. Si el MSE es cero (imágenes iguales), el PSNR se define como infinito. El cronometrado ejecuta un algoritmo varias veces y devuelve la media, y se anotan el procesador, la memoria y las versiones del equipo, porque un tiempo solo se puede comparar con otro si se sabe dónde se midió.
+
+\subsection{Difusión simple}
+\begin{nuevo}
+Teoría: apartado~\ref{sec:difusion}. Cuaderno: \texttt{notebooks/03\_difusion\_simple.ipynb}.
+\end{nuevo}
+
+Sigue la fórmula del apartado~2.4. Para no gastar tiempo en el resto de la foto, solo se trabaja con el rectángulo que contiene el hueco, más un píxel de margen. El hueco empieza con un valor plano, la media de los píxeles conocidos de esa zona, y después se repite: cada píxel del hueco pasa a valer la media de sus cuatro vecinos, calculada con los valores de la iteración anterior, y los píxeles conocidos no cambian nunca. Se para cuando ningún píxel cambia más de 0,01 niveles de gris, o al llegar a un máximo de iteraciones. Si la imagen es en color, cada canal (R, G y B) se trata por separado.
+
+El cuaderno comprueba que hace lo que dice la fórmula: una iteración a mano da el valor esperado (50 en un ejemplo de $3\times 3$); la versión con matrices coincide con otra escrita píxel a píxel; una rampa lineal, que es una solución exacta, se restaura sin error; una imagen de un solo color queda del mismo color; y los píxeles conocidos no cambian. También muestra que la información entra en el hueco \textbf{un píxel por iteración}, desde su borde, y que cada iteración suma a cada píxel un cuarto de su laplaciano.
+
+\subsection{Propagación a lo largo de las isófotas (Bertalmio et al.)}
+\begin{nuevo}
+Teoría: apartado~\ref{sec:difusion}. Cuaderno: \texttt{notebooks/04\_bertalmio.ipynb}.
+\end{nuevo}
+
+Programamos las ecuaciones del artículo original \cite{bertalmio2000}, una función por pieza y con la ecuación y la página en los comentarios: el laplaciano $L$ como medida de suavidad \cite[ec.~(7), p.~420]{bertalmio2000}, su cambio entre vecinos \cite[ec.~(6), p.~420]{bertalmio2000}, la dirección de las isófotas $N$ \cite[ec.~(8), p.~420]{bertalmio2000}, su proyección $\beta$ \cite[ec.~(9), p.~420]{bertalmio2000}, el gradiente con limitadores de pendiente \cite[ec.~(10), p.~420]{bertalmio2000} y la difusión que suaviza las isófotas según su curvatura \cite[ec.~(3), p.~419]{bertalmio2000}. Para calcular los vecinos de todos los píxeles a la vez, sin bucles, desplazamos la matriz entera.
+
+El algoritmo completo hace lo siguiente. Primero lleva los valores a la escala de 0 a 1. Después rellena el hueco con el resultado de la difusión simple, pasa el color al modelo del artículo \cite[sec.~3.3, p.~420; Fig.~3]{bertalmio2000} y hace unos pasos de esa misma difusión sobre toda la zona de trabajo, para reducir el efecto del ruido en las isófotas \cite[sec.~3.3, p.~419]{bertalmio2000}. Después repite \emph{ciclos} de 15 pasos de propagación y 2 de difusión, con paso temporal 0,1 \cite[sec.~3.3, p.~420]{bertalmio2000}, y para cuando ningún píxel del hueco cambia más de 0,01 niveles de gris o se llega a 600 ciclos. Al final deshace el cambio de escala y de color y devuelve la imagen, tocando solo el hueco.
+
+\begin{nuevo}
+Las decisiones que hemos tomado donde el artículo no dice nada, y los problemas que fueron saliendo, están en el apartado~\ref{sec:decisiones}.
+\end{nuevo}
+
+\subsection{\texorpdfstring{\tituloN{Decisiones de diseño y problemas encontrados}}{Decisiones de diseño y problemas encontrados}}\label{sec:decisiones}
+
+\begin{nuevo}
+Lo que el artículo no fija, y lo que fue saliendo mal al programarlo, ha sido tan importante como las ecuaciones. Lo contamos en el orden en que apareció.
+\begin{enumerate}
+    \item \textbf{Los números se disparaban.} Con la imagen en su escala habitual de 0 a 255 y el paso temporal de 0,1 del artículo, la propagación de Bertalmio explota: en una prueba de 60 pasos los valores acaban siendo NaN. Con valores de 0 a 1 se mantiene acotada (el máximo tras 60 pasos es 0,88). El artículo no dice en qué escala trabaja. Decidimos llevar todo a la escala de 0 a 1 antes de empezar y deshacerlo al final.
+    \item \textbf{Con el hueco plano no entra información.} Con el hueco relleno de un valor plano, las isófotas son paralelas a su borde y el transporte apenas mete nada (MSE del hueco de 1348 frente a 158); con ruido es peor (4654). Probamos otras causas posibles (el sentido de $N$, el límite de estabilidad de $\Delta t$ y la multirresolución) y no eran el problema. Decidimos partir del resultado de la difusión simple, cuyas isófotas ya cruzan el hueco. El artículo dice que el resultado es robusto al valor inicial \cite[sec.~4, p.~420]{bertalmio2000}; en nuestras pruebas no lo es.
+    \item \textbf{Los bordes de la matriz.} Para calcular los vecinos de todos los píxeles a la vez desplazamos la matriz entera, pero lo que sale por un lado entra por el opuesto. Para que eso no llegue al hueco, recortamos la zona de trabajo con un margen de 3 píxeles alrededor del hueco y le añadimos otros 3 repitiendo el valor del borde.
+    \item \textbf{Restar números de 8 bits.} Las fotos que leemos de los archivos JPEG son enteros de 8 bits (de 0 a 255) y se quedan así en memoria. Con ese tipo, $10-12$ da 254 en vez de $-2$, porque el resultado da la vuelta al pasar de 0, y el error saldría mal. Las métricas y los cálculos se hacen en decimales.
+    \item \textbf{El tiempo.} No tiene sentido calcular toda la foto si el hueco es pequeño. Las dos difusiones trabajan solo con el rectángulo que contiene el hueco, más un margen.
+    \item \textbf{Cuándo parar.} Fijamos una tolerancia de 0,01 niveles de gris, con un máximo de 10000 iteraciones para la media y de 600 ciclos para Bertalmio. Como el error no siempre baja al seguir iterando (apartado~\ref{sec:experimentacion}), esta decisión se revisará en la Fase~3.
+\end{enumerate}
+Otras decisiones nuestras, porque el artículo no las fija: el modelo de color es nuestra lectura de la Fig.~3 \cite[p.~420]{bertalmio2000}; el número de pasos de difusión del preproceso es 5; la difusión se aplica solo dentro del hueco; y no usamos multirresolución \cite[nota~10, p.~420]{bertalmio2000}.
+\end{nuevo}
+
+\subsection{Ejemplares (Criminisi et al.)}
+El método se organiza en \texttt{src/ejemplares.py} y \texttt{notebooks/05\_ejemplares.ipynb}. Se implementó el procedimiento a partir de Criminisi et al.~\cite[apdo.~III, ecs.~(1)--(2) y tabla~I]{criminisi2004}, con NumPy y OpenCV, sin utilizar una implementación de \emph{inpainting} de una biblioteca ni bifurcar código externo. La función pública \texttt{inpainting\_ejemplares} recibe una imagen gris o RGB y una máscara booleana, y devuelve la restauración y el número de parches rellenados. Puede devolver un historial de estados para el cuaderno y la explicación didáctica.
+\begin{itemize}
+    \item \texttt{obtener\_borde}: frontera interior de conectividad 4. No se considera conocida la zona exterior a la imagen.
+    \item \texttt{calcular\_confianza} y \texttt{calcular\_datos}: confianza de la ventana actual, gradiente de intensidad más intenso entre sus píxeles conocidos, isófota girada y normal estimada mediante el gradiente de la máscara suavizada. Las diferencias son centradas o unilaterales según la disponibilidad de vecinos.
+    \item \texttt{buscar\_parche\_fuente}: prepara las ventanas completas de la zona fuente inicial y evalúa por lotes la SSD de las posiciones conocidas. Para RGB se convierte a CIE Lab con OpenCV; para gris se usa la intensidad.
+    \item \texttt{rellenar\_parche}: copia solo los píxeles que siguen en la máscara, les asigna la confianza del objetivo y actualiza la máscara. Las ventanas objetivo se recortan en los bordes de la foto; las fuentes son completas y se alinean mediante sus desplazamientos relativos.
+\end{itemize}
+El bucle mantiene dos máscaras independientes, la inicial (fuentes válidas) y la actual (hueco restante). Se ha contrastado esta organización con las tres etapas del artículo original: prioridad, selección y copia, y actualización de confianza. La conectividad, la estimación numérica de las normales, los recortes y el desempate son decisiones de discretización propias. El cuaderno 05 presenta la frontera, los mapas de prioridad, el parche elegido y el relleno; el módulo permite repetir estas observaciones con el historial. El cuaderno contiene además un ensayo con una fotografía, una comparación de tamaños 5, 7 y 9 y comprobaciones de robustez (imagen uniforme, hueco en esquina, ausencia de hueco y ausencia de fuentes válidas).
+
+
+
+\subsection{Pruebas de la implementación}\label{sec:pruebas}
+
+Estas pruebas comprueban que el código hace lo que dice la teoría. No contrastan ninguna hipótesis: se han hecho con una sola foto o con casos sintéticos, y los experimentos que comparan los métodos están en el apartado~\ref{sec:experimentacion}.
+
+\subsubsection{Daños finos: arañazos y motas (media)}
+\begin{nuevo}
+Cuaderno: \texttt{03\_difusion\_simple.ipynb}, sección~4.
+\end{nuevo}
+
+Sobre una foto de 512 píxeles de ancho, dos arañazos (de 3 y 2 píxeles de grosor) y ocho motas pequeñas forman un hueco de 2505 píxeles, el 1,40\,\% de la imagen. La media lo rellena en 94 iteraciones y 0,40~s. El MSE del hueco baja de 17257 (en blanco) a 410,5, y el PSNR de la imagen entera sube de 24,31 a 40,54~dB (figura~\ref{fig:aranazos}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figuras/media_aranazos.png}
+\caption{Foto original, dañada con dos arañazos y ocho motas, y restaurada con la media.}
+\label{fig:aranazos}
+\end{figure}
+
+\subsubsection{Cuando el hueco crece (media)}
+\begin{nuevo}
+Cuaderno: \texttt{03\_difusion\_simple.ipynb}, sección~5.
+\end{nuevo}
+
+Con huecos cuadrados en el centro de la misma foto, el error y el tiempo crecen con el tamaño del hueco (tabla~\ref{tab:tamanos} y figura~\ref{fig:tamanos}). Los huecos de lado 4 a 16 casi no se notan; el de lado 64 es una mancha borrosa que no continúa ni el borde de la roca ni el de la nube. El tiempo crece más deprisa que el hueco: la información entra un píxel por iteración, así que un hueco más ancho necesita más iteraciones, y cada iteración tiene además más píxeles que calcular.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{|c|c|c|c|c|}
+\hline
+\textbf{Lado} & \textbf{Iteraciones} & \textbf{Tiempo (s)} & \textbf{MSE del hueco} & \textbf{PSNR del hueco (dB)} \\
+\hline
+4 & 16 & 0,0015 & 9,3 & 38,45 \\
+\hline
+8 & 42 & 0,0028 & 30,3 & 33,31 \\
+\hline
+16 & 102 & 0,0088 & 47,0 & 31,41 \\
+\hline
+32 & 260 & 0,0535 & 198,6 & 25,15 \\
+\hline
+64 & 943 & 0,6378 & 734,7 & 19,47 \\
+\hline
+\end{tabular}
+\caption{Difusión simple con huecos cuadrados de lado creciente, en una foto (tiempo medio de 3 ejecuciones).}
+\label{tab:tamanos}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figuras/media_tamanos.png}
+\caption{Restauración con la media de huecos cuadrados de lado 4, 8, 16, 32 y 64 (zoom de $120\times 120$ píxeles en el centro).}
+\label{fig:tamanos}
+\end{figure}
+
+\subsubsection{Reproducción del ejemplo del artículo de Bertalmio}
+\begin{nuevo}
+Cuaderno: \texttt{04\_bertalmio.ipynb}, sección~4.
+\end{nuevo}
+
+Construimos un ejemplo parecido a la Fig.~4 de \cite[p.~421]{bertalmio2000}: dos elipses oscuras sobre fondo gris y un hueco en forma de anillo que tapa parte de ellas. Bertalmio recupera los contornos a través del hueco, con bordes nítidos, y la media los difumina (figura~\ref{fig:fig4}). El MSE del hueco es 158 con Bertalmio (PSNR 26,15~dB, 600 ciclos, 3,1~s) frente a 323 con la media (23,04~dB); en color, 125 frente a 248.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figuras/bertalmio_fig4.png}
+\caption{Ejemplo sintético parecido a la Fig.~4 de \cite{bertalmio2000}: original, dañada (hueco en blanco), media y Bertalmio.}
+\label{fig:fig4}
+\end{figure}
+
+\subsubsection{Qué pasa en cada iteración}
+\begin{nuevo}
+Cuadernos: \texttt{03\_difusion\_simple.ipynb} y \texttt{04\_bertalmio.ipynb}, sección~2 de cada uno.
+\end{nuevo}
+
+Los cuadernos dibujan el progreso del algoritmo: las isófotas (líneas que unen píxeles del mismo gris), el gradiente y lo que cambia en cada iteración. En la figura~\ref{fig:evolucion} se ve cómo, con Bertalmio, las isófotas de dentro del hueco parten de curvas suaves (el resultado de la difusión simple) y se van enderezando hasta continuar el borde, y cómo el cambio entra por los puntos donde el borde real toca el hueco.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figuras/bertalmio_evolucion.png}
+\caption{Bertalmio sobre un borde inclinado con un hueco cuadrado de $16\times 16$, ciclo a ciclo. Arriba, la imagen con sus isófotas (líneas azules; el hueco, en amarillo); en medio, lo que ha cambiado desde la columna anterior; abajo, el módulo del gradiente (escala recortada).}
+\label{fig:evolucion}
+\end{figure}
+
+El error no baja siempre al seguir iterando. En ese mismo ejemplo, el MSE del hueco empieza en 2141 (la media da 2162), llega a un mínimo de 918 en el ciclo 199 y vuelve a subir hasta 1306 en el ciclo 600. Con la media sobre una foto pasa algo parecido: el MSE del hueco baja de 2037,5 (iteración 1) a 1912,8 (iteración 20) y sube a 2022,5 en la iteración 500, porque la media converge a una solución suave que no tiene por qué parecerse a la verdadera. Cuántos ciclos o iteraciones usar es, por tanto, una decisión que fijaremos en la Fase~3.
+
+
+\subsubsection{El valor de partida de Bertalmio importa}\label{sec:inicio-prueba}
+\begin{nuevo}
+Cuaderno: \texttt{04\_bertalmio.ipynb}, sección~5.
+\end{nuevo}
+
+Probamos tres valores de partida para el hueco en el ejemplo del anillo: el resultado de la difusión simple, un valor plano (la media de los píxeles conocidos) y ruido al azar (figura~\ref{fig:inicio}). Solo partiendo de la difusión se recuperan los contornos: el MSE del hueco es 158, frente a 1348 con el valor plano y 4654 con ruido. Con un hueco plano las únicas isófotas son paralelas a su borde y la información apenas entra, que es el ``problema de arranque'' que menciona el propio artículo \cite[sec.~3.2, p.~419]{bertalmio2000}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{figuras/bertalmio_inicio.png}
+\caption{Bertalmio con tres valores de partida del hueco: difusión simple, valor plano y ruido.}
+\label{fig:inicio}
+\end{figure}
+
+\subsection{Cómo ejecutarlo}
+
+Desde la carpeta del repositorio: crear un entorno virtual de Python, instalar las librerías con el archivo de versiones y abrir los cuadernos desde la carpeta \texttt{notebooks}. Cada cuaderno se ejecuta de principio a fin. El manual de usuario (apartado~\ref{sec:manual}) explica cada cuaderno y cada comando.
+
+\section{Experimentación}
+\label{sec:experimentacion}
+
+La experimentación compara siempre los \textbf{tres métodos a la vez} (la media de los cuatro vecinos, Bertalmio y ejemplares), sobre los mismos problemas, en \textbf{escenarios} distintos: fotos reales lisas, con estructura y con textura; imágenes construidas en las que un borde cruza el hueco o hay algo que se repite; huecos que llegan a la mitad de la foto; bordes curvos y repeticiones con ruido. Se mide el MSE y el PSNR sobre el hueco, y el tiempo de cálculo, siempre en el mismo ordenador (un MacBook con chip Apple M4 de 10 núcleos y 16~GB de memoria, con macOS, Python 3.14.6, NumPy 2.5.4 y OpenCV 5.0.0) y en la misma sesión. Los experimentos se hacen con las imágenes originales de OpenPhoto Restore, reducidas a 256 píxeles de ancho, y con máscaras propias. Las pruebas que comprueban que el código funciona están en la implementación (apartado~\ref{sec:pruebas}).
+
+El orden es el siguiente: primero el diseño y las herramientas y un mapa de los escenarios, que se dividen en dos partes (la parte A, formas y tamaños de las máscaras, y la parte B, tipos de imagen); después cada escenario, con sus imágenes y sus datos; la verificación de que los experimentos se pueden repetir; y el veredicto de las hipótesis. Los estudios de cada algoritmo por separado (tamaño, forma, contraste y parámetros propios) y las primeras pruebas de tiempo, que dan las razones de varias decisiones, están en el anexo (apartado~\ref{sec:anexo}).
+
+\subsection{Diseño y herramientas}
+
+\subsubsection{Una interfaz común para los tres métodos}
+
+Los tres métodos se llaman igual: reciben la imagen dañada y la máscara (verdadero en el hueco) y devuelven la imagen restaurada y el número de iteraciones. Esto permite ejecutar los tres con el mismo código y compararlos con las mismas imágenes y máscaras.
+\begin{itemize}
+    \item La media: \texttt{difusion.difusion\_simple(imagen, mascara)}.
+    \item Bertalmio: \texttt{bertalmio.bertalmio(imagen, mascara)}.
+    \item Ejemplares: \texttt{ejemplares.inpainting\_ejemplares(imagen, mascara)}.
+\end{itemize}
+La \emph{iteración} no significa lo mismo en los tres: en la media es un paso de promedio, en Bertalmio es un ciclo de 15 pasos de propagación y 2 de difusión, y en ejemplares es un parche rellenado. Por eso los números de iteraciones no se comparan entre métodos.
+
+\subsubsection{El equipo}
+
+Todos los tiempos se miden en el mismo ordenador y en la misma sesión: un MacBook con chip Apple M4 (10 núcleos) y 16~GB de memoria, con Python 3.14, NumPy 2.5 y OpenCV 5.0. Un tiempo solo se puede comparar con otro si se sabe dónde se midió.
+
+\subsubsection{El script de experimentos}\label{sec:script}
+
+El script \texttt{src/experimentos.py} recorre un conjunto de imágenes, un conjunto de máscaras y los métodos que se pidan, y escribe una fila de un archivo CSV por cada combinación, con el tiempo, el número de iteraciones y el error (MSE y PSNR sobre el hueco y sobre la imagen entera). Decisiones de diseño:
+\begin{itemize}
+    \item \textbf{Las imágenes se eligen al azar, pero siempre las mismas.} Una semilla (42) fija qué imágenes salen del conjunto de 100 y así el experimento se puede repetir.
+    \item \textbf{Las imágenes se reducen} a un ancho fijo (256 píxeles), porque el tiempo de Bertalmio y de ejemplares crece mucho con el tamaño del hueco.
+    \item \textbf{Ocho máscaras por imagen,} con tamaños relativos al ancho de la imagen para que sean comparables si se cambia el tamaño de reducción: tres cuadrados (1/16, 1/8 y 1/4 del ancho), dos círculos (radios 1/16 y 1/8), un arañazo fino de 3 píxeles entre dos puntos al azar, diez motas y un hueco irregular. Los centros se eligen al azar con la semilla, lejos del borde, de modo que los huecos caigan sobre contenido distinto.
+    \item \textbf{Los tres métodos ven exactamente el mismo problema:} la misma imagen dañada y la misma máscara.
+    \item \textbf{Se puede interrumpir y reanudar:} las combinaciones que ya están en el CSV se saltan. Un fallo en un caso se anota en el CSV y no para el resto.
+    \item Opcionalmente guarda la imagen restaurada de cada caso, para poder ver los resultados.
+\end{itemize}
+
+
+\subsection{Mapa de los escenarios}\label{sec:mapa}
+
+La experimentación se divide en dos partes: la \textbf{parte A} (formas y tamaños de las máscaras) y la \textbf{parte B} (tipos de imagen). Cada escenario contesta una pregunta distinta. En todos, los tres métodos reciben exactamente la misma imagen dañada y la misma máscara.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|p{0.8cm}|p{3.6cm}|p{4.6cm}|p{3.0cm}|p{1.6cm}|}
+\hline
+ & \textbf{Escenario} & \textbf{Qué se prueba} & \textbf{Datos} & \textbf{Apartado} \\
+\hline
+\multicolumn{5}{|l|}{\textit{Parte A: formas y tamaños de las máscaras}} \\
+\hline
+A1 & Huecos grandes & Cuadrados de 64, 96 y 128 píxeles, hasta la mitad de la foto & 30 fotos, 270 ejecuciones & \ref{sec:grandes} \\
+\hline
+A2 & Tamaños y formas & Cuadrados de 8 a 64 píxeles; seis formas de área aproximada de 1000 píxeles & 12 fotos & \ref{sec:mascaras} \\
+\hline
+\multicolumn{5}{|l|}{\textit{Parte B: tipos de imagen}} \\
+\hline
+B1 & Fotos reales & Fotos lisas, con estructura y con textura, con 8 máscaras & 34 fotos, 816 ejecuciones & \ref{sec:principal} \\
+\hline
+B2 & Un borde cruza el hueco & Borde recto de montaña, hilo fino y contraste del borde & Imágenes construidas, 96 casos & \ref{sec:escenarios} \\
+\hline
+B3 & Algo se repite & Rayas, bloques y césped & Imágenes construidas & \ref{sec:escenarios} \\
+\hline
+B4 & Bordes curvos & Un arco de radio 2000 a 12 píxeles cruza el hueco & Imágenes construidas, 28 casos & \ref{sec:hip-experimentos} \\
+\hline
+B5 & Repetición con ruido & Rayas y bloques con ruido gaussiano de 0 a 80 & Imágenes construidas, 48 casos & \ref{sec:hip-experimentos} \\
+\hline
+\end{tabular}
+\caption{Los escenarios de la experimentación, todos con los tres métodos a la vez, divididos en las partes A y B.}
+\label{tab:mapa}
+\end{table}
+
+\textbf{Cómo leer los resultados.} En cada escenario se muestran un caso con las imágenes (original, dañada y resultado de cada método) y los números del conjunto. El MSE es menor cuanto mejor y se calcula solo sobre el hueco; los tiempos son de una sola ejecución por caso y sirven para comparar órdenes de magnitud.
+
+\subsection{Parte A: formas y tamaños de las máscaras}\label{sec:parteA}
+
+La primera parte estudia cuánto afectan al resultado el \textbf{tamaño} y la \textbf{forma} del hueco, con los tres métodos a la vez. Se analizan los huecos grandes (A1) y el tamaño y la forma del hueco en 12 fotos (A2), complementados por el experimento principal (tabla~\ref{tab:mascara}).
+
+\subsubsection{A1: huecos grandes}\label{sec:grandes}
+
+Los estudios anteriores llegan a huecos de 64 píxeles, un cuarto del ancho de la foto. Para contrastar la hipótesis H1 (los ejemplares aguantan mejor los huecos grandes) se han probado huecos de 64, 96 y 128 píxeles, hasta la mitad del ancho, con las fotos más representativas de cada tipo (\texttt{src/huecos\_grandes.py}; datos en \texttt{resultados/huecos\_grandes/}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrrrrrrr}
+\hline
+Fotos & Lado & \multicolumn{3}{c}{MSE del hueco} & \multicolumn{3}{c}{Tiempo (s)} & Gana \\
+ & (px) & Media & Bertalmio & Ejemplares & Media & Bertalmio & Ejemplares & (m / B / e) \\
+\hline
+todas & 64 & 1\,306 & 1\,313 & 2\,106 & 0,5 & 10,9 & 12,0 & 13 / 11 / 6 \\
+ & 96 & 1\,526 & 1\,530 & 2\,698 & 1,7 & 21,7 & 23,4 & 17 / 12 / 1 \\
+ & 128 & 1\,766 & 1\,837 & 2\,823 & 3,9 & 37,7 & 35,4 & 20 / 5 / 5 \\
+\hline
+lisa & 64 & 282 & 279 & 594 & 0,5 & 11,0 & 15,5 & 2 / 5 / 3 \\
+ & 96 & 361 & 366 & 704 & 1,6 & 21,9 & 31,8 & 5 / 4 / 1 \\
+ & 128 & 438 & 449 & 556 & 2,8 & 36,7 & 50,2 & 5 / 2 / 3 \\
+\hline
+estructura & 64 & 1\,875 & 1\,897 & 2\,405 & 0,5 & 10,9 & 9,6 & 6 / 2 / 2 \\
+ & 96 & 1\,649 & 1\,789 & 2\,698 & 1,7 & 21,9 & 17,2 & 7 / 3 / 0 \\
+ & 128 & 1\,766 & 1\,837 & 2\,443 & 4,5 & 38,1 & 24,4 & 6 / 2 / 2 \\
+\hline
+textura & 64 & 2\,246 & 2\,274 & 3\,860 & 0,5 & 10,8 & 13,4 & 5 / 4 / 1 \\
+ & 96 & 2\,428 & 2\,415 & 4\,627 & 1,7 & 21,5 & 27,4 & 5 / 5 / 0 \\
+ & 128 & 2\,553 & 2\,619 & 4\,451 & 3,7 & 37,7 & 42,5 & 9 / 1 / 0 \\
+\hline
+\end{tabular}
+\caption{Huecos grandes: mediana sobre 30 fotos (10 de cada tipo) con un hueco cuadrado centrado de 64, 96 y 128 píxeles (un 7, un 16 y un 29\,\% de la foto, en la mediana). La última columna cuenta en cuántas fotos gana cada método.}
+\label{tab:grandes}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/huecos_grandes.png}
+\caption{MSE mediano del hueco con huecos de 64, 96 y 128 píxeles, por tipo de foto.}
+\label{fig:grandes}
+\end{figure}
+
+\textbf{Qué se ve.}
+\begin{itemize}
+    \item \textbf{El error crece con el tamaño en los tres métodos}, de forma moderada: de 1306 a 1766 la media (un 35\,\%), de 1313 a 1837 Bertalmio y de 2106 a 2823 ejemplares. La media y Bertalmio son prácticamente iguales.
+    \item \textbf{Ejemplares no aguanta mejor los huecos grandes.} Tiene más error que la media en 24, 28 y 25 de las 30 fotos (hueco de 64, 96 y 128 píxeles), con $p\leq 0{,}001$ en el contraste de signos de cada tamaño. El cociente entre su error y el de la media no baja al crecer el hueco (1,56; 1,87 y 1,63). Es peor sobre todo en las fotos con textura (en las 10 con el hueco de 128; $p=0{,}002$).
+    \item \textbf{El tiempo se dispara en los tres.} Con el hueco de 128 píxeles la media tarda unos 4~s, Bertalmio unos 38~s y ejemplares unos 35~s.
+\end{itemize}
+Cautelas: son 30 fotos (10 de cada tipo), un solo hueco cuadrado en el centro de cada una, y el MSE favorece el resultado borroso. Con un hueco grande es donde más se nota que el MSE premia el promedio emborronado.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/grandes_128_estructura.png}
+\caption{Un caso con el hueco de 128$\times$128 píxeles, la mitad del ancho de la foto. De izquierda a derecha: original, máscara, dañada, media, Bertalmio y ejemplares.}
+\label{fig:grandes-ej}
+\end{figure}
+
+\subsubsection{A2: tamaño del hueco y forma de la máscara}\label{sec:mascaras}
+
+Esta parte usa los estudios comunes de tamaño y de forma, que se hicieron con los tres métodos sobre exactamente las mismas fotos y máscaras. Los datos están en \texttt{resultados/estudio\_algoritmos/}; el script es \texttt{src/estudio\_algoritmos.py} y el cuaderno \texttt{notebooks/08\_estudio\_algoritmos.ipynb} repite algunos casos y comprueba que dan el mismo error.
+
+Salvo que se diga otra cosa, los estudios usan \textbf{12 fotos reales}: las 4 más representativas de cada tipo (lisa, con estructura y con textura; apartado~\ref{sec:principal}), reducidas a 256 píxeles de ancho. Se da la \textbf{mediana} de los casos, para que unos pocos casos extremos no decidan el resultado, y el MSE es el del hueco (cuanto menor, mejor).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figuras/est_fotos.png}
+\caption{Las 12 fotos de los estudios de tamaño y de forma: las cuatro más representativas de cada tipo, reducidas a 256 píxeles de ancho.}
+\label{fig:est-fotos}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/est_mascaras_tamano.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/est_mascaras_forma.png}
+\caption{Los seis tamaños de hueco cuadrado (arriba) y las seis formas de máscara de unos 1000 píxeles (abajo), dibujados en blanco sobre una de las fotos. En el estudio, cada máscara se pone en el centro de cada foto (salvo las motas, repartidas).}
+\label{fig:est-mascaras}
+\end{figure}
+
+\paragraph{Tamaño del hueco.} Hueco cuadrado de 8 a 64 píxeles de lado, en el centro de cada foto (tabla~\ref{tab:tam} y figura~\ref{fig:est-tam}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrrr}
+\hline
+Hueco (px) & \multicolumn{2}{c}{Media} & \multicolumn{2}{c}{Bertalmio} & \multicolumn{2}{c}{Ejemplares} \\
+ & MSE & t (s) & MSE & t (s) & MSE & t (s) \\
+\hline
+8$\times$8 & 270 & 0,00 & 210 & 0,29 & 399 & 0,35 \\
+16$\times$16 & 432 & 0,01 & 478 & 0,92 & 438 & 0,92 \\
+24$\times$24 & 635 & 0,01 & 599 & 1,58 & 541 & 1,68 \\
+32$\times$32 & 618 & 0,03 & 627 & 2,17 & 723 & 2,99 \\
+48$\times$48 & 950 & 0,11 & 917 & 3,59 & 1\,503 & 5,99 \\
+64$\times$64 & 1\,394 & 0,24 & 1\,402 & 5,51 & 1\,579 & 10,13 \\
+\hline
+\end{tabular}
+\caption{Mediana sobre 12 fotos reales (4 lisas, 4 con estructura y 4 con textura), con el hueco cuadrado en el centro de cada foto. MSE del hueco y tiempo.}
+\label{tab:tam}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/est_tamano.png}
+\caption{MSE mediano del hueco según el lado del hueco.}
+\label{fig:est-tam}
+\end{figure}
+
+El error crece con el tamaño en los tres métodos. La media y Bertalmio dan casi el mismo error entre 16 y 64 píxeles, y solo con el hueco de 8 Bertalmio queda por debajo (210 frente a 270). Ejemplares empata con ellos en 16 píxeles (438 frente a 432), queda algo por debajo con 24 (541 frente a 635 de la media) y desde los 32 es peor (1503 frente a 950 con 48, y 1579 frente a 1394 con 64). El tiempo crece más deprisa en ejemplares y en Bertalmio que en la media: de 0,35 a 10~s ejemplares y de 0,29 a 5,5~s Bertalmio, frente a menos de 0,3~s la media. Desde los 24 píxeles Bertalmio llega, en la mediana, al tope de 600 ciclos.
+
+\paragraph{Forma de la máscara.} Seis formas con la misma área (unos 1000 píxeles): cuadrado, círculo, tira de $8\times128$, arañazo diagonal de 3 píxeles de grosor, nueve motas e irregular (tabla~\ref{tab:forma} y figura~\ref{fig:est-forma}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrrr}
+\hline
+Forma & \multicolumn{2}{c}{Media} & \multicolumn{2}{c}{Bertalmio} & \multicolumn{2}{c}{Ejemplares} \\
+ & MSE & t (s) & MSE & t (s) & MSE & t (s) \\
+\hline
+cuadrado & 618 & 0,03 & 627 & 2,18 & 723 & 3,00 \\
+círculo & 547 & 0,04 & 494 & 2,38 & 1\,121 & 2,67 \\
+tira 8$\times$128 & 417 & 0,02 & 495 & 2,57 & 1\,179 & 4,40 \\
+arañazo & 209 & 0,03 & 203 & 17,91 & 285 & 4,65 \\
+motas & 288 & 0,13 & 283 & 18,66 & 395 & 4,18 \\
+irregular & 855 & 0,07 & 859 & 2,82 & 1\,213 & 4,04 \\
+\hline
+\end{tabular}
+\caption{Seis formas de máscara de unos 1000 píxeles de área, mediana sobre las mismas 12 fotos. El tiempo de Bertalmio con arañazo y motas es muy alto porque trabaja sobre el rectángulo que contiene todo el hueco.}
+\label{tab:forma}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/est_forma.png}
+\caption{MSE mediano del hueco según la forma de la máscara, con el área aproximadamente fija.}
+\label{fig:est-forma}
+\end{figure}
+
+Con la misma área, la forma cambia mucho el error. Los huecos finos o repartidos (el arañazo, con un error de unos 200 a 285, y las motas, de unos 280 a 395) son los más fáciles: todos sus píxeles están cerca de algún píxel conocido. Los compactos o irregulares (el cuadrado, de 620 a 720, y el irregular, de 850 a 1210) son los más difíciles. La media y Bertalmio dan un error casi igual en todas las formas; ejemplares queda por encima en todas, sobre todo con el círculo (1121 frente a 547 y 494) y la tira (1179 frente a 417 y 495). El tiempo de Bertalmio con arañazo y motas es de unos 18~s y el de la media de menos de 0,15~s; ejemplares tarda entre 2,7 y 4,7~s con todas las formas. Es porque la media y Bertalmio trabajan sobre el rectángulo más pequeño que contiene todo el hueco, y un arañazo diagonal o unas motas repartidas obligan a calcular una zona enorme de la que casi todo son píxeles conocidos.
+
+\subsection{Parte B: tipos de imagen}\label{sec:parteB}
+
+La segunda parte estudia cuánto afecta al resultado \textbf{lo que hay en la imagen}: fotos reales lisas, con estructura y con textura (B1), y escenas construidas en las que un borde, una línea fina o una repetición cruzan el hueco (B2 y B3), con bordes curvos (B4) y con ruido (B5).
+
+\subsubsection{B1: fotos reales, lisas, con estructura y con textura}\label{sec:principal}
+
+
+Para que la comparación no dependa de que unas pocas fotos al azar favorezcan a un método, las 100 fotos originales se han \textbf{clasificado} según lo que contienen, con la energía y la coherencia del gradiente (el tensor de estructura de la foto en gris), y se han tomado las más representativas de cada tipo:
+\begin{itemize}
+    \item \textbf{Lisas:} poco detalle (cielos, paredes, agua).
+    \item \textbf{Con estructura:} líneas y bordes largos en una dirección dominante (horizontes, montañas, carreteras).
+    \item \textbf{Con textura:} mucho detalle en todas direcciones (hojas, ramas, rocas).
+\end{itemize}
+Se han usado 14 fotos lisas, 10 con estructura y 10 con textura (se obtienen con \texttt{--por-tipo 10 --lisas 14}), cada una con las 8 máscaras del experimento principal y los tres métodos, con ejemplares tal como está hoy: 816 ejecuciones. Lo hace \texttt{src/experimento\_principal.py}, y \texttt{src/resumen\_principal.py} genera las tablas.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrr}
+\hline
+Tipo de foto & Casos & Media & Bertalmio & Ejemplares & Gana (m / B / e) \\
+\hline
+lisa & 112 & 53,5 & 42,4 & 95,1 & 54 / 45 / 13 \\
+estructura & 80 & 588 & 458 & 653 & 40 / 23 / 17 \\
+textura & 80 & 1\,184 & 1\,335 & 2\,518 & 48 / 29 / 3 \\
+\hline
+\end{tabular}
+\caption{Experimento principal: MSE mediano del hueco por tipo de foto (14 lisas, 10 con estructura y 10 con textura, con 8 máscaras cada una). La última columna cuenta en cuántos casos gana cada método.}
+\label{tab:tipo}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/principal_por_tipo.png}
+\caption{MSE mediano del hueco (izquierda) y tiempo mediano (derecha, escala logarítmica) por tipo de foto.}
+\label{fig:principal-tipo}
+\end{figure}
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrr}
+\hline
+Máscara & Casos & Media & Bertalmio & Ejemplares & Gana (m / B / e) \\
+\hline
+cuadrado & 102 & 532 & 433 & 748 & 52 / 38 / 12 \\
+círculo & 68 & 253 & 244 & 453 & 34 / 21 / 13 \\
+arañazo & 34 & 140 & 150 & 300 & 27 / 5 / 2 \\
+motas & 34 & 195 & 160 & 334 & 16 / 17 / 1 \\
+irregular & 34 & 550 & 507 & 1\,288 & 13 / 16 / 5 \\
+\hline
+\end{tabular}
+\caption{Experimento principal: MSE mediano del hueco por tipo de máscara, sobre las 34 fotos.}
+\label{tab:mascara}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/principal_ej_lisa.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/principal_ej_estructura.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/principal_ej_textura.png}
+\caption{Un ejemplo de cada tipo de foto con el cuadrado de lado 32: lisa, con estructura y con textura. De izquierda a derecha: original, dañada, media, Bertalmio y ejemplares, con el MSE del hueco.}
+\label{fig:principal-ejemplos}
+\end{figure}
+
+\paragraph{Medias, ejemplos y otras fotos de cada tipo}\label{sec:medias-tipo}
+
+Las medianas de la tabla~\ref{tab:tipo} resumen bien el caso típico, pero no dicen cuánto tarda cada método ni cuántos decibelios se pierden. La tabla~\ref{tab:medias} da, para cada tipo de foto, las \textbf{medias} del tiempo, del MSE y del PSNR sobre el hueco, y en cuántos casos gana cada método. Lo calcula \texttt{src/medias\_por\_tipo.py} a partir de \texttt{resultados/principal/principal.csv}, y deja los datos en \texttt{resultados/principal/medias\_por\_tipo.csv} y \texttt{.md}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrrrr}
+\hline
+Tipo (casos) & Método & Tiempo medio (s) & MSE medio & PSNR medio (dB) & Gana \\
+\hline
+Lisa (112) & Media & 0,12 & 167,2 & 33,00 & 54/112 \\
+ & Bertalmio & 9,91 & 164,0 & 33,42 & 45/112 \\
+ & Ejemplares & 4,97 & 310,1 & 30,05 & 13/112 \\
+\hline
+Estructura (80) & Media & 0,14 & 952,9 & 20,99 & 40/80 \\
+ & Bertalmio & 6,91 & 964,1 & 21,19 & 23/80 \\
+ & Ejemplares & 3,84 & 1\,267,5 & 19,81 & 17/80 \\
+\hline
+Textura (80) & Media & 0,15 & 1\,404,6 & 19,34 & 48/80 \\
+ & Bertalmio & 8,25 & 1\,459,6 & 19,29 & 29/80 \\
+ & Ejemplares & 4,06 & 3\,122,3 & 15,86 & 3/80 \\
+\hline
+\end{tabular}
+\caption{Experimento principal: medias del tiempo, del MSE del hueco y del PSNR del hueco por tipo de foto y método, y casos en que gana cada método (menor MSE). Cada caso es una foto con una máscara.}
+\label{tab:medias}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Lisas:} la media y Bertalmio quedan prácticamente empatadas en error (167,2 frente a 164,0 de MSE; 33,00 frente a 33,42 dB), pero la media gana en más casos (54 frente a 45 de 112) y es unas 80 veces más rápida (0,12~s frente a 9,91~s).
+    \item \textbf{Con estructura:} las tres cifras de la media y de Bertalmio vuelven a ser casi iguales (953 frente a 964; 20,99 frente a 21,19 dB), y la media gana en 40 de 80 casos. Ejemplares pierde 1,2 dB respecto a la media.
+    \item \textbf{Con textura:} la media y Bertalmio siguen empatadas (1405 frente a 1460), pero el MSE medio de ejemplares es más del doble (3122) y pierde 3,5 dB; solo gana en 3 de 80 casos.
+    \item \textbf{Tiempos:} la media tarda de 0,12 a 0,15~s, ejemplares de 3,8 a 5,0~s y Bertalmio de 6,9 a 9,9~s, es decir, en fotos reales Bertalmio es el más lento de los tres (ver H2).
+\end{itemize}
+Las medias del MSE las arrastran los casos de error muy grande, por eso se dan también las medianas de la tabla~\ref{tab:tipo}: con ellas Bertalmio queda por delante de la media en lisas y en estructura, y con las medias casi empatan; en ningún caso la diferencia entre ellas es clara (apartado~\ref{sec:principal}, contrastes de signos).
+
+Los ejemplos de las figuras~\ref{fig:tipos-lisa}, \ref{fig:tipos-estructura} y~\ref{fig:tipos-textura} \textbf{no se han elegido a favor de ningún método}: de cada tipo se toman las dos fotos cuyo MSE de la media con el cuadrado de lado 32 está más cerca de la mediana del tipo, y las otras cinco fotos son las primeras por orden alfabético que no son ejemplos. La lista y el MSE de cada ejemplo están en \texttt{resultados/principal/ejemplos\_tipo.csv} y las figuras, en \texttt{resultados/principal/figuras\_tipos/}. La clasificación es automática: la foto de un perro con una persona, por ejemplo, ha quedado como textura.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_lisa_1.png}\\[1mm]
+\includegraphics[width=\textwidth]{figuras/tipos_lisa_2.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/tipos_lisa_montaje.png}
+\caption{Fotos lisas. Arriba, dos ejemplos con el cuadrado de lado 32 (original, dañada, media, Bertalmio y ejemplares, con el MSE del hueco). Abajo, cinco de las 14 fotos de este tipo.}
+\label{fig:tipos-lisa}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_estructura_1.png}\\[1mm]
+\includegraphics[width=\textwidth]{figuras/tipos_estructura_2.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/tipos_estructura_montaje.png}
+\caption{Fotos con estructura (bordes). Arriba, dos ejemplos con el cuadrado de lado 32 (original, dañada, media, Bertalmio y ejemplares, con el MSE del hueco). Abajo, cinco de las 10 fotos de este tipo.}
+\label{fig:tipos-estructura}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_textura_1.png}\\[1mm]
+\includegraphics[width=\textwidth]{figuras/tipos_textura_2.png}\\[2mm]
+\includegraphics[width=\textwidth]{figuras/tipos_textura_montaje.png}
+\caption{Fotos con textura. Arriba, dos ejemplos con el cuadrado de lado 32 (original, dañada, media, Bertalmio y ejemplares, con el MSE del hueco). Abajo, cinco de las 10 fotos de este tipo.}
+\label{fig:tipos-textura}
+\end{figure}
+
+\paragraph{Cada foto con su desviación.} Las figuras~\ref{fig:graficas-lisa}, \ref{fig:graficas-estructura} y~\ref{fig:graficas-textura} muestran, para todas las fotos de cada tipo, la media de sus 8 máscaras y una desviación típica (muestral, $n=8$) entre ellas; los datos están en \texttt{resultados/principal/estadisticas\_por\_foto.csv} y los genera \texttt{src/medias\_por\_tipo.py}. Cada barra de color es la media y la línea negra va de menos a más una desviación típica; en el MSE y en el tiempo la parte inferior de la línea se recorta para no salir de la escala.
+\begin{itemize}
+    \item \textbf{Lo que más cambia el resultado es la máscara, no el método:} la desviación típica entre máscaras de la misma foto es del orden del propio MSE (en mediana, 1,3 veces el MSE medio de la media en las lisas, 0,9 en las de estructura y 0,8 en las de textura), mientras que la diferencia de PSNR entre la media y Bertalmio es de unos 0,2 a 0,4~dB, frente a desviaciones de 5 a 7~dB.
+    \item \textbf{Por foto,} Bertalmio tiene menos MSE medio que la media en 9 de las 14 fotos lisas, en 5 de las 10 con estructura y en 2 de las 10 con textura; ejemplares, en 2, 2 y 0 fotos respectivamente.
+    \item \textbf{Tiempo:} en cada foto, la media es entre 16 y 250 veces más rápida que los otros dos, y Bertalmio es más lento que ejemplares en 30 de las 34 fotos. La desviación del tiempo es grande porque depende de la máscara (las motas son el caso más lento de Bertalmio).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_lisa_graficas.png}
+\caption{Fotos lisas: MSE, PSNR y tiempo (escala logarítmica) de cada foto, con la media de sus 8 máscaras y una desviación típica entre ellas. Las 14 fotos del tipo están numeradas por orden alfabético.}
+\label{fig:graficas-lisa}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_estructura_graficas.png}
+\caption{Fotos con estructura (bordes): MSE, PSNR y tiempo (escala logarítmica) de cada foto, con la media de sus 8 máscaras y una desviación típica entre ellas. Las 10 fotos del tipo están numeradas por orden alfabético.}
+\label{fig:graficas-estructura}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tipos_textura_graficas.png}
+\caption{Fotos con textura: MSE, PSNR y tiempo (escala logarítmica) de cada foto, con la media de sus 8 máscaras y una desviación típica entre ellas. Las 10 fotos del tipo están numeradas por orden alfabético.}
+\label{fig:graficas-textura}
+\end{figure}
+
+\textbf{Qué se ve.}
+\begin{itemize}
+    \item \textbf{La media gana en más casos en los tres tipos de foto} (142 de 272 casos en total, frente a 97 de Bertalmio y 33 de ejemplares) y es de lejos la más rápida (unos 0,05~s frente a 2,7 a 4,9~s de los otros dos).
+    \item \textbf{Por mediana, Bertalmio mejora a la media en las fotos con estructura} (458 frente a 588) y en las lisas (42 frente a 54), y es peor en las de textura (1335 frente a 1185). Pero no gana en más casos: el contraste de signos no distingue a Bertalmio de la media en las fotos lisas ($p=0{,}92$) ni en las de estructura (32 casos frente a 48, $p=0{,}09$), y en las de textura gana la media ($p=0{,}033$). La diferencia de medianas viene de que, cuando Bertalmio gana, lo hace por más.
+    \item \textbf{Ejemplares tiene el mayor error en los tres tipos de foto}, y la diferencia es mayor en las de textura: 2518 frente a 1185 de la media, más del doble. Solo gana en 33 de los 272 casos, y 17 de ellos son en fotos con estructura. En la figura~\ref{fig:principal-ejemplos} se ve en la foto de textura: deja trozos blancos que no corresponden al lugar. Esto es compatible con el comportamiento sin resolver en zonas lisas (apartado~\ref{sec:observaciones}), y si Alejandro lo corrige, este experimento se repite con \texttt{python src/experimento\_principal.py}.
+    \item \textbf{Por tipo de máscara,} los huecos finos (arañazo, motas) son los de menor error en todos los métodos, y los cuadrados y los irregulares los de mayor. Con las motas, Bertalmio es el método más lento, unos 16~s.
+\end{itemize}
+Cautelas: son pocas fotos por tipo y las 8 máscaras con posiciones al azar; la clasificación es automática y puede no coincidir con cómo describiría una persona cada foto; y el MSE favorece el resultado borroso, así que ejemplares sale peor parado de lo que se aprecia a simple vista.
+
+\subsubsection{B2 y B3: un borde cruza el hueco y algo que se repite}\label{sec:escenarios}
+
+Los experimentos anteriores miden el error medio sobre muchas fotos. Para contestar a la pregunta de en qué casos conviene cada método, se han construido imágenes en las que se sabe qué hay debajo del hueco, y se ha puesto el hueco justo en lo que se quiere probar. Se parte de tres ideas que teníamos antes de medir:
+\begin{itemize}
+    \item \textbf{Zona lisa} (un cielo con degradado): la media debería bastar.
+    \item \textbf{Un borde o una línea cruza el hueco} (la línea de una montaña, un hilo marrón sobre el cielo): Bertalmio, que prolonga las isófotas, debería continuarlo mejor que la media.
+    \item \textbf{El hueco está sobre algo que se repite} (césped, rayas): ejemplares debería copiarlo de otra zona y ganar.
+\end{itemize}
+Cada escenario tiene 2 o 3 subtipos y, de cada uno, 4 variantes (ángulo, desplazamiento y semilla) y 3 tamaños de hueco cuadrado (16, 32 y 48 píxeles), centrado en lo que se prueba: 96 casos y 288 ejecuciones, con las imágenes de $256\times 256$. Los tres métodos reciben exactamente el mismo problema. Una segunda parte repite la idea con las 20 fotos del experimento principal, con un hueco de 32 píxeles puesto en la zona más lisa, en el borde más marcado y en la textura más densa de cada una. Todo lo genera \texttt{src/escenarios.py}; las tablas completas, las figuras y los datos están en \texttt{resultados/escenarios/}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llrrrr}
+\hline
+Escenario & Subtipo & Media & Bertalmio & Ejemplares & Gana (m / B / e) \\
+\hline
+Liso & degradado & 0,2 & 0,2 & 0,0 & 0 / 0 / 12 \\
+Liso & cielo con grano & 10,0 & 9,9 & 19,4 & 1 / 11 / 0 \\
+Borde & montaña recta & 993,7 & 647,7 & 93,2 & 0 / 1 / 11 \\
+Borde & cresta ondulada & 1005,7 & 660,5 & 832,1 & 0 / 9 / 3 \\
+Borde & hilo fino & 1615,6 & 1832,7 & 279,7 & 0 / 0 / 12 \\
+Repetición & césped en bloques & 526,3 & 515,9 & 0,0 & 0 / 0 / 12 \\
+Repetición & césped aleatorio & 55,8 & 56,8 & 110,3 & 10 / 2 / 0 \\
+Repetición & rayas & 1310,2 & 1305,9 & 0,0 & 0 / 0 / 12 \\
+\hline
+\end{tabular}
+\caption{MSE mediano sobre el hueco, en imágenes sintéticas (cuanto menor, mejor). La última columna cuenta en cuántos de los 12 casos de cada fila gana cada método (media, Bertalmio, ejemplares). En el degradado, el MSE de los tres es casi 0 y las victorias no significan una diferencia real.}
+\label{tab:escenarios}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/sinteticas_graficas.png}
+\caption{Imágenes sintéticas: MSE, PSNR y tiempo (escala logarítmica) de cada escena, con la media de sus 12 casos (3 tamaños de hueco y 4 variantes) y una desviación típica entre ellos. El símbolo $\infty$ marca un PSNR infinito (MSE 0).}
+\label{fig:sinteticas-graficas}
+\end{figure}
+
+Las medias de cada escena, con su desviación, están en \texttt{resultados/escenarios/medias\_sinteticas.csv} y las genera \texttt{src/medias\_sinteticas.py}. Con la repetición exacta (césped en bloques y rayas) ejemplares copia lo que falta y su error es 0; con el borde recto y el hilo fino también tiene el menor error medio (206 y 295, frente a 1003 y 1749 de la media); y con el césped aleatorio gana la media (55 frente a 110). Bertalmio mejora a la media en el borde recto y en la cresta ondulada (682 y 643 frente a 1003 y 1020) y empeora con el hilo fino (2150 frente a 1749).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\hline
+Zona (fotos reales, hueco de 32 px) & Media & Bertalmio & Ejemplares & Gana (m / B / e) \\
+\hline
+Lisa & 15,8 & 15,5 & 86,5 & 11 / 7 / 2 \\
+Borde más marcado & 1422,2 & 1665,7 & 2254,8 & 10 / 7 / 3 \\
+Textura más densa & 1948,9 & 1823,6 & 2767,6 & 10 / 7 / 3 \\
+\hline
+\end{tabular}
+\caption{MSE mediano sobre el hueco en las 20 fotos reales, con el hueco puesto en cada tipo de zona.}
+\label{tab:escenarios-reales}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/esc_borde_recta.png}
+\caption{Borde recto de montaña cruzando el hueco (32$\times$32). La media lo emborrona; Bertalmio empieza a continuar la línea pero la deja torcida; ejemplares copia el borde de otro tramo y lo reproduce casi exacto.}
+\label{fig:esc-recta}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/esc_borde_hilo.png}
+\caption{Hilo marrón fino sobre el cielo. La media lo interrumpe con una mancha; Bertalmio lo borra por completo; ejemplares lo continúa.}
+\label{fig:esc-hilo}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/esc_rep_rayas.png}
+\caption{Rayas verdes (repetición exacta). La media y Bertalmio dejan una mancha; ejemplares copia justo las rayas que faltan y el error es 0.}
+\label{fig:esc-rayas}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/esc_rep_cesped.png}
+\caption{Césped aleatorio (solo se parece estadísticamente). Gana la media: el MSE premia el promedio borroso frente a un trozo de césped distinto del original.}
+\label{fig:esc-cesped}
+\end{figure}
+
+\textbf{Qué se ve.}
+\begin{itemize}
+    \item \textbf{Zonas lisas:} la media y Bertalmio dan el mismo error (5,1 y 5,0 de mediana en conjunto), así que la media basta y es mucho más rápida. Ejemplares empeora cuando la imagen tiene grano (19,4 frente a 10).
+    \item \textbf{Borde que cruza el hueco:} la idea de que Bertalmio mejora a la media \textbf{se cumple en parte}. Con el borde recto de una montaña, su error es de 648 frente a 994 de la media, y con la cresta ondulada, de 661 frente a 1006. Con el hilo fino \textbf{ocurre lo contrario}: 1833 frente a 1616, porque Bertalmio borra la línea en vez de continuarla (figura~\ref{fig:esc-hilo}). Además, en estos casos \textbf{ejemplares es el mejor casi siempre} (mediana de 311 frente a 785 de Bertalmio y 1057 de la media). Hay que tomarlo con cautela: en una imagen sintética un borde recto es en sí una repetición, y ejemplares copia ese mismo borde de otro tramo de la línea.
+    \item \textbf{Repetición:} ejemplares gana por mucho cuando la repetición es \textbf{exacta} (césped en bloques y rayas: error 0,0 en todos los casos, porque copia justo lo que falta). Cuando el césped solo se parece \textbf{estadísticamente}, sin repetición exacta, gana la media (56 frente a 110), porque el MSE premia el promedio borroso frente a un trozo de césped distinto del original.
+    \item \textbf{Fotos reales:} \textbf{ninguna de las tres ideas se confirma por MSE.} La media gana en más casos en los tres tipos de zona, Bertalmio queda cerca y ejemplares es el peor. En el borde más marcado, Bertalmio es incluso peor que la media (1666 frente a 1422).
+\end{itemize}
+
+\textbf{Cautelas.} El MSE compara píxel a píxel, así que favorece el resultado borroso y castiga un trozo bien dibujado pero distinto del original; en las fotos reales eso favorece a la media. Los escenarios sintéticos son más limpios que una foto, con bordes perfectos y repeticiones exactas, y por eso exageran las diferencias. Son 96 casos sintéticos con huecos cuadrados centrados y 20 fotos reales con un solo tamaño de hueco.
+
+\paragraph{Resumen: cuándo conviene cada método}
+
+Lo que sostienen los datos, siempre con el MSE y el PSNR, con fotos reducidas a 256 píxeles de ancho y huecos de hasta 64 píxeles:
+
+\begin{itemize}
+    \item \textbf{La media} es la mejor opción por defecto: tiene el mismo error medio que Bertalmio y es de unas 40 a unas 100 veces más rápida que los otros dos. Con rayones finos, ejemplares casi nunca la supera (gana en 4 de 80 casos).
+    \item \textbf{Bertalmio} no ha demostrado ventaja sobre la media en fotos naturales, con ninguna posición de hueco ni con ningún número de ciclos probado. Su ventaja solo se ha visto en imágenes sintéticas con contornos limpios: el anillo del artículo y un borde nítido que cruza el hueco, donde con alto contraste su error es hasta 6 veces menor (apartado~\ref{sec:algoritmos}).
+    \item \textbf{Ejemplares} conviene cuando el hueco corta una estructura o una textura que se repite o continúa en otra zona de la imagen, y no cuando cae en una zona lisa. Gana en pocos casos, pero con diferencias muy grandes, y pierde de media por el doble.
+\end{itemize}
+
+\textbf{Cautelas:} el MSE favorece el borrón frente a un trozo bien dibujado pero mal colocado, así que la media sale mejor parada de lo que se ve a simple vista; ejemplares es una primera implementación y todavía hay que revisar su comportamiento en zonas lisas (si mejora, los resultados pueden cambiar); son 40 fotos, un solo tamaño de reducción y huecos de formas y tamaños fijos; y los tiempos son de una ejecución por caso en un único ordenador.
+
+
+
+\subsubsection{B4 y B5: bordes curvos y repetición con ruido; tiempo y contraste de las hipótesis}\label{sec:hip-experimentos}
+
+Para que cada hipótesis planteada en el apartado~\ref{sec:hipotesis} tenga un veredicto respaldado por datos, y no solo una impresión, se han hecho los experimentos que faltaban: la ampliación de los huecos grandes a 30 fotos (H1, apartado~\ref{sec:grandes}), un experimento con bordes curvos de radio cada vez más cerrado (H3), otro con una repetición exacta a la que se añade ruido (H4) y la medida de cómo crece el tiempo con el tamaño del hueco y el de la imagen (H2). Además, cuando se comparan dos métodos sobre los mismos casos se usa un \emph{contraste de signos} exacto: se cuenta en cuántos casos uno tiene menos error que el otro y se da el valor $p$ bilateral de una binomial con probabilidad 0,5 (se considera diferencia clara si $p<0{,}05$). Todo lo calcula \texttt{src/hipotesis.py} (resultados en \texttt{resultados/hipotesis/hipotesis.md}) y \texttt{src/hipotesis\_extra.py} (bordes curvos y repetición con ruido).
+
+\paragraph{H3: bordes curvos}
+
+Un borde con forma de arco de circunferencia cruza el centro del hueco de $32\times32$ píxeles. El radio del arco va de 2000 píxeles (casi recto) a 12 (más cerrado que el hueco). Hay 4 variantes por radio, con la posición del arco distinta.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrr}
+\hline
+Radio (px) & Media & Bertalmio & Ejemplares \\
+\hline
+2000 & 930 & 246 & 158 \\
+200 & 924 & 261 & 397 \\
+100 & 924 & 284 & 860 \\
+50 & 929 & 372 & 1\,359 \\
+32 & 951 & 569 & 4\,399 \\
+20 & 960 & 1\,014 & 5\,089 \\
+12 & 1\,377 & 2\,240 & 4\,601 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de $32\times32$ cruzado por un arco, según su radio de curvatura.}
+\label{tab:curvatura}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/hipotesis_extra.png}
+\caption{Izquierda: bordes curvos (H3). Centro y derecha: repetición exacta más ruido, con rayas y con bloques (H4). MSE mediano del hueco; en los dos últimos el eje vertical es logarítmico.}
+\label{fig:hipotesis-extra}
+\end{figure}
+
+La media tiene casi el mismo error con cualquier curvatura hasta radio 20 (de 924 a 960), porque emborrona el borde sea como sea, y solo sube con radio 12 (1377). Bertalmio lo mejora mucho con curvas suaves (de 246 a 569 con radios de 2000 a 32), pero su error crece al cerrarse la curva: con radio 20 empata con la media (1014 frente a 960) y con radio 12 es peor (2240 frente a 1377). En conjunto, Bertalmio tiene menos error que la media en 21 de los 28 casos ($p=0{,}013$); en cada radio, con 4 variantes, el contraste no puede dar un $p$ menor que 0,125, así que lo que cuenta es el patrón de la tabla. Ejemplares es el mejor con un borde casi recto (158), pero se degrada mucho más deprisa que Bertalmio: con radio 50 ya es peor que la media (1359 frente a 929), porque no encuentra ningún parche parecido que copiar.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/hip_curva_12.png}
+\caption{Un arco de radio 12, más cerrado que el hueco. De izquierda a derecha: original, máscara, dañada, media, Bertalmio y ejemplares. Bertalmio deja el borde torcido y su error es el mayor de los difusivos.}
+\label{fig:curva-12}
+\end{figure}
+
+\paragraph{H4: repetición con ruido}
+
+La imagen parte de una repetición exacta (rayas o bloques de $14\times14$ píxeles) a la que se añade ruido gaussiano de desviación típica $\sigma$ de 0 a 80 niveles de gris, con el mismo hueco de $32\times32$ píxeles.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrrrrr}
+\hline
+ & \multicolumn{3}{c}{Rayas} & \multicolumn{3}{c}{Bloques} \\
+$\sigma$ & Media & Bertalmio & Ejemplares & Media & Bertalmio & Ejemplares \\
+\hline
+0 & 1\,204 & 1\,218 & 0 & 502 & 488 & 0 \\
+5 & 1\,230 & 1\,237 & 50 & 527 & 515 & 50 \\
+10 & 1\,307 & 1\,314 & 196 & 602 & 586 & 196 \\
+20 & 1\,600 & 1\,587 & 768 & 887 & 863 & 773 \\
+40 & 2\,569 & 2\,513 & 2\,813 & 1\,872 & 1\,831 & 3\,552 \\
+80 & 5\,309 & 5\,182 & 8\,906 & 4\,710 & 4\,630 & 8\,684 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco en una repetición exacta con ruido gaussiano.}
+\label{tab:ruido}
+\end{table}
+
+Ejemplares gana por mucho mientras la repetición sea exacta o casi (error de 50 con $\sigma=5$) y sigue ganando con $\sigma=20$ (768 frente a 1600 con las rayas). Con $\sigma=40$ ya pierde (2813 frente a 2569 con las rayas, 3552 frente a 1872 con los bloques), así que el cambio está entre 20 y 40 y no se ha medido con más finura. Pierde porque copia también el ruido de otro sitio y su error tiende a $2\sigma^2$, mientras que el de la media crece solo como $\sigma^2$ más el error de estructura. Es decir, ejemplares reproduce bien la estructura o la textura \emph{si se repite con poco ruido}. Una foto real con textura (hojas, ramas) no se repite así.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/hip_ruido_rayas_80.png}
+\caption{Rayas con ruido de desviación 80: ejemplares copia también el ruido de otro sitio y deja de ganar.}
+\label{fig:ruido-80}
+\end{figure}
+
+\paragraph{H2: cómo crece el tiempo}
+
+El tiempo de la media y de Bertalmio depende del tamaño del hueco y no del de la imagen; el de ejemplares depende de los dos, porque busca los parches en toda la imagen.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\hline
+Método & $t$ con 64 px (s) & $t$ con 128 px (s) & Exponente según el hueco $k_h$ & Exponente según la imagen $k_i$ \\
+\hline
+Media & 0,5 & 3,9 & 1,47 & $\approx 0$ \\
+Bertalmio & 10,9 & 37,7 & 0,85 & no crece \\
+Ejemplares & 12,0 & 35,4 & 0,85 & 2,27 \\
+\hline
+\end{tabular}
+\caption{Tiempo mediano con huecos de 64 y 128 píxeles y exponentes de $t\propto(\text{área del hueco})^{k_h}$ (huecos de 8 a 128 píxeles) y de $t\propto(\text{ancho de la imagen})^{k_i}$ (imágenes de 128 a 768 píxeles de ancho, hueco de 16 píxeles). Bertalmio llega al tope de 600 ciclos desde huecos pequeños, y por eso su exponente es menor que 1.}
+\label{tab:tiempo-exponentes}
+\end{table}
+
+Con un hueco de 128 píxeles, Bertalmio y ejemplares tardan lo mismo (unos 38 y 35~s) y la media es unas diez veces más rápida. Con la imagen más grande se ve la diferencia: con un hueco de 16 píxeles, en una imagen de 768 píxeles de ancho ejemplares tarda 4,7~s y Bertalmio 0,28~s. El tiempo de ejemplares crece con el área de la imagen (exponente 2,27), el de la difusión no.
+
+\subsection{Observaciones y problemas de la Fase 3}\label{sec:observaciones}
+
+\subsubsection{Ejemplares pega trozos en zonas lisas}
+
+En una prueba con una imagen, cuando el hueco cae sobre \textbf{cielo liso}, ejemplares rellena con \textbf{trozos de árbol}, y por eso su error es enorme: con el cuadrado de lado 32 el MSE del hueco es de unos 4000, frente a algo más de 1 con la media. La figura~\ref{fig:cielo} lo muestra.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/ejemplares_cielo.png}
+\caption{Una imagen, tres huecos (cuadrado de lado 32, círculo de radio 16 y cuadrado de lado 64). De izquierda a derecha: original, dañada, media, Bertalmio y ejemplares. En el cielo liso, ejemplares pega trozos de árbol.}
+\label{fig:cielo}
+\end{figure}
+
+\textbf{Desempate.} Ante prioridades iguales se prefiere la mayor confianza; entre fuentes con la misma SSD se elige la primera encontrada. En zonas lisas pueden existir parches igualmente parecidos en las posiciones conocidas, pero con contenido distinto en las que faltan. Esto puede contribuir a los artefactos, sin demostrar que sea su única causa. Se conserva la implementación utilizada en los experimentos; un desempate por cercanía queda como posible mejora.
+
+
+
+\subsection{Verificación: los experimentos se pueden repetir}\label{sec:verificacion}
+
+Para dejar constancia de que los experimentos se han hecho de verdad, y no solo de que hay unas tablas, el script \texttt{src/verificar.py} (y el cuaderno \texttt{notebooks/07\_verificacion\_experimentos.ipynb}) vuelve a ejecutarlos: toma las primeras imágenes del experimento principal, genera sus máscaras con la misma semilla, aplica los tres métodos, mide el tiempo y el error en ese momento, y guarda una tabla (\texttt{registro.csv} y \texttt{registro.md}, con el equipo y las versiones) y una figura por caso en \texttt{resultados/verificacion/}. Además compara cada fila con el experimento principal.
+
+En la ejecución del 30 de noviembre se repitieron 3 fotos (una de cada tipo, tomadas de \texttt{resultados/principal/principal.csv}) con las 8 máscaras y los 3 métodos: 72 ejecuciones, y \textbf{el error coincidió con el del experimento principal en las 72}. El tiempo salió unas 1,9 veces mayor que el guardado en los tres métodos, con la misma proporción entre ellos: depende de lo ocupado que esté el ordenador, así que los tiempos sirven para comparar órdenes de magnitud. El cuaderno \texttt{notebooks/08\_estudio\_algoritmos.ipynb} hace lo mismo con los estudios de cada algoritmo, los huecos grandes y las escenas de bordes curvos y ruido (32 de 32 casos con el mismo error), y recalcula las cifras de los estudios de cada algoritmo, los huecos grandes y las escenas de curvas y ruido. Las tablas y gráficas por tipo de foto y por foto (tabla~\ref{tab:medias} y figuras de ese apartado), la elección de los ejemplos y las cifras con que se leen las gráficas las genera \texttt{src/medias\_por\_tipo.py} directamente a partir de \texttt{principal.csv}, y las de las imágenes sintéticas, \texttt{src/medias\_sinteticas.py} a partir de \texttt{escenarios.csv}; el cuaderno \texttt{notebooks/09\_tablas\_y\_graficas.ipynb} las recalcula sin tocar los archivos guardados y comprueba que coinciden, junto con las cifras que cita este documento (142, 97 y 33 victorias de 272).
+
+
+\subsection{Crea tu propia experimentación}\label{sec:propia}
+
+Además de repetir nuestros experimentos, cualquiera puede probar los tres métodos con sus fotos. Se copian fotos sanas en la carpeta \texttt{miExperimentacion/} y se ejecuta \texttt{notebooks/10\_tu\_experimentacion.ipynb} (o \texttt{python src/mi\_experimentacion.py}). A cada foto se le aplican al azar seis máscaras (dos cuadrados, dos círculos y dos arañazos, uno pequeño y otro grande de cada forma), con una semilla que permite repetir los mismos casos. Se obtienen un CSV con las mismas columnas que el del experimento principal, las medias y desviaciones por foto, gráficas del MSE, del PSNR y del tiempo y una figura por caso, en una carpeta nueva por cada ejecución. Si la carpeta no tiene fotos, se avisa con un error. Sus resultados no forman parte de las cifras de esta memoria.
+
+\subsection{Hipótesis estudiadas}\label{sec:hipotesis-veredicto}
+
+Con los experimentos anteriores, el veredicto de cada hipótesis es el siguiente. Siempre con el MSE y el tiempo, con el código de ejemplares actual y con las fotos reducidas a 256 píxeles de ancho.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.7cm}p{3.6cm}p{2.3cm}p{6.1cm}}
+\hline
+ & Hipótesis & Veredicto & Evidencia \\
+\hline
+H1 & Los ejemplares mantienen mejor el resultado en huecos grandes & Refutada & Con 30 fotos y huecos de 64 a 128 píxeles, ejemplares tiene más error que la media en 24, 28 y 25 fotos de 30 ($p\leq0{,}001$). El cociente de errores no baja (1,56; 1,87; 1,63). \\
+\hline
+H2 & La difusión es lenta y los ejemplares, rápidos & No confirmada & Con 128 píxeles: media 3,9~s, Bertalmio 37,7~s, ejemplares 35,4~s. El tiempo de ejemplares crece con el área de la imagen (exponente 2,27); el de la difusión, no. \\
+\hline
+H3 & La difusión reconstruye mal los bordes curvos que cruzan el hueco & Confirmada para curvas cerradas & La media falla con cualquier curvatura (924 a 960 hasta radio 20). Bertalmio mejora a la media con radios de 32 o más (4 de 4 casos por radio), empata con 20 y es peor con 12 (2240 frente a 1377). \\
+\hline
+H4 & Los ejemplares reconstruyen estructura y textura, y la difusión sobre todo estructura & Parcial & Ejemplares gana con repetición exacta o con ruido de hasta 20 niveles (768 frente a 1600 con $\sigma=20$, rayas; con $\sigma=40$ ya pierde). En fotos reales es peor que la media: en estructura (55 de 80 casos, $p=0{,}001$) y en textura (74 de 80, $p<0{,}001$). Bertalmio no se distingue de la media en estructura (48 frente a 32, $p=0{,}09$) y es peor en textura ($p=0{,}033$). \\
+\hline
+\end{tabular}
+\caption{Veredicto de las hipótesis H1 a H4.}
+\label{tab:hipotesis}
+\end{table}
+
+H1 se refiere al tamaño del hueco, H2 al tiempo de cálculo, H3 a los bordes curvos y H4 al tipo de contenido que reconstruye cada método. H4 es \emph{parcial} porque su primera mitad (ejemplares reconstruye estructura y textura) solo se cumple si el contenido se repite con poco ruido, y su segunda mitad (la difusión reconstruye sobre todo estructura) solo se cumple con bordes limpios y poco curvos (apartado~\ref{sec:algoritmos} y H3), no con fotos reales en general. El criterio de desempate se ha revisado en el código y se mantiene la implementación; un cambio futuro exigiría repetir los experimentos de H1, H2 y H4.
+
+\section{Manual de usuario}\label{sec:manual}
+
+El trabajo se entrega como un repositorio de Python con cuadernos de Jupyter, no como una aplicación con ejecutable. Este apartado explica cómo ponerlo en marcha, qué hace cada cuaderno y cada \emph{script}, y qué comandos ejecutar. Los comandos se escriben en una terminal, desde la carpeta del repositorio.
+
+\subsection{Instalación}
+
+Hace falta Python 3 (probado con Python 3.14). Se crea un entorno virtual, se activa y se instalan las librerías (NumPy, OpenCV, Matplotlib y Jupyter):
+
+\begin{verbatim}
+python3 -m venv .venv
+source .venv/bin/activate         # en Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+jupyter notebook
+\end{verbatim}
+
+\textbf{Con el entorno activado, el comando es \texttt{python}.} En Mac, fuera del entorno, \texttt{python} no existe y hay que escribir \texttt{python3}; si sale «command not found: python», falta activar el entorno. Después se abre un cuaderno de la carpeta \texttt{notebooks/\allowbreak } y se ejecuta de principio a fin (menú \emph{Run $\rightarrow$ Run All Cells}). Los cuadernos ya están guardados con sus salidas, así que se pueden leer sin ejecutarlos.
+
+\subsection{Qué hay en el repositorio}
+
+\begin{center}
+\begin{tabular}{|l|p{10cm}|}
+\hline
+\textbf{Carpeta} & \textbf{Contenido} \\
+\hline
+\texttt{src/\allowbreak } & Código en módulos: máscaras, métricas, difusión, Bertalmio, ejemplares y los \emph{scripts} de los experimentos \\
+\hline
+\texttt{notebooks/\allowbreak } & Diez cuadernos que explican y prueban cada módulo y comprueban los experimentos \\
+\hline
+\texttt{images/\allowbreak } & Las 100 fotos originales (\texttt{originales/\allowbreak }), con su origen y licencia en \texttt{ORIGEN.md} \\
+\hline
+\texttt{resultados/\allowbreak } & Los datos de los experimentos (CSV), sus tablas en Markdown y las figuras \\
+\hline
+\texttt{documentacion/\allowbreak } & Esta memoria (PDF y fuente en LaTeX), sus figuras y de dónde sale cada cifra \\
+\hline
+\texttt{miExperimentacion/\allowbreak } & Carpeta donde el usuario pone sus propias fotos para el cuaderno 10 \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Los cuadernos}
+
+Los cuadernos 01 a 05 explican cada módulo y se pueden ejecutar en cualquier momento. Los cuadernos 06 a 09 corresponden a la experimentación, y el 10 es para el usuario. Los tiempos son los de ejecutar el cuaderno entero en un MacBook; dependen del ordenador.
+
+\begingroup\small\begin{longtable}{|c|p{4.2cm}|p{6.0cm}|c|}
+\hline
+\textbf{N.º} & \textbf{Cuaderno} & \textbf{Qué hace} & \textbf{Tarda} \\
+\hline
+\endhead
+01 & \texttt{01\_\allowbreak mascaras} & Prueba el generador de máscaras (cuadrado, círculo, arañazo, motas e irregular), con semilla para repetirlas & 4 s \\
+\hline
+02 & \texttt{02\_\allowbreak metricas} & Explica y prueba el MSE, el PSNR y el cronometrado & 2 s \\
+\hline
+03 & \texttt{03\_\allowbreak difusion\_\allowbreak simple} & La media de los cuatro vecinos: cómo avanza cada iteración, daños finos, huecos crecientes y la comprobación de la rampa & 5 s \\
+\hline
+04 & \texttt{04\_\allowbreak bertalmio} & Bertalmio paso a paso: isófotas, gradiente, $\beta$ y el ciclo; reproduce el ejemplo de la Fig.~4 del artículo; efecto del valor de partida & 35 s \\
+\hline
+05 & \texttt{05\_\allowbreak ejemplares} & Criminisi: borde, prioridades, parche elegido y relleno; ensayo con una foto, tamaños de parche y casos límite & 3 s \\
+\hline
+06 & \texttt{06\_\allowbreak cronometraje} & Primer experimento: tiempo y error de los tres métodos según el tamaño del hueco y el de la imagen & 2 min 34 s \\
+\hline
+07 & \texttt{07\_\allowbreak verificacion\_\allowbreak experimentos} & Repite una muestra del experimento principal y comprueba que el error sale igual que en \texttt{principal.csv} & 7 min 46 s \\
+\hline
+08 & \texttt{08\_\allowbreak estudio\_\allowbreak algoritmos} & Repite casos de los estudios de cada algoritmo, de los huecos grandes y de las hipótesis, y los compara con los datos guardados & 2 min 15 s \\
+\hline
+09 & \texttt{09\_\allowbreak tablas\_\allowbreak y\_\allowbreak graficas} & Recalcula, sin ejecutar ningún método, las tablas y gráficas por tipo de foto, por foto y de las imágenes sintéticas, y comprueba que coinciden con las guardadas & 3 s \\
+\hline
+10 & \texttt{10\_\allowbreak tu\_\allowbreak experimentacion} & El usuario pone sus fotos en \texttt{miExperimentacion/\allowbreak } y el cuaderno las daña al azar, las restaura con los tres métodos y guarda el CSV, las gráficas y una figura por caso (apartado~\ref{sec:propia}) & 47 s con una foto \\
+\hline
+\end{longtable}\endgroup
+
+El cuaderno 10 acepta fotos \texttt{.jpg}, \texttt{.jpeg}, \texttt{.png}, \texttt{.bmp} y \texttt{.tif}. Si la carpeta está vacía, muestra un error que lo dice. Cada ejecución crea una carpeta nueva con fecha y hora en \texttt{miExperimentacion/\allowbreak resultados/\allowbreak }, y no se tocan los resultados del trabajo. Para ir más rápido, se puede bajar \texttt{ANCHO} (por ejemplo, a 128) en la primera celda de parámetros.
+
+\subsection{Los \emph{scripts} y sus comandos}
+
+Todos se ejecutan desde la carpeta del repositorio, con el entorno activado. Los tiempos son aproximados, en un MacBook con chip M4. Los experimentos largos se pueden interrumpir y reanudar: añaden filas al CSV y se saltan lo que ya está hecho. Para repetir uno desde cero hay que darle otro archivo de salida (por ejemplo, \texttt{--csv resultados/\allowbreak replica/\allowbreak principal.csv}).
+
+\begingroup\small\begin{longtable}{|p{6.3cm}|p{5.3cm}|c|}
+\hline
+\textbf{Comando} & \textbf{Qué hace} & \textbf{Tarda} \\
+\hline
+\endhead
+\texttt{python src/\allowbreak experimento\_\allowbreak principal.py --por-tipo 10 --lisas 14} & Experimento principal: 34 fotos, 8 máscaras y 3 métodos (816 ejecuciones) & 1 a 2 h \\
+\hline
+\texttt{python src/\allowbreak resumen\_\allowbreak principal.py} & Tablas por tipo de foto y de máscara & segundos \\
+\hline
+\texttt{python src/\allowbreak medias\_\allowbreak por\_\allowbreak tipo.py} & Medias, desviaciones, ejemplos y gráficas por tipo de foto y por foto & segundos \\
+\hline
+\texttt{python src/\allowbreak escenarios.py --reales} & Imágenes sintéticas y fotos reales con el hueco en cada tipo de zona & 10 a 20 min \\
+\hline
+\texttt{python src/\allowbreak medias\_\allowbreak sinteticas.py} & Medias por escena sintética & segundos \\
+\hline
+\texttt{python src/\allowbreak huecos\_\allowbreak grandes.py --por-tipo 10} & Huecos de 64, 96 y 128 píxeles en 30 fotos & 1,5 a 2,5 h \\
+\hline
+\texttt{python src/\allowbreak hipotesis\_\allowbreak extra.py} y \texttt{python src/\allowbreak hipotesis.py} & Bordes curvos y repetición con ruido; veredicto de las hipótesis & 10 a 20 min \\
+\hline
+\texttt{python src/\allowbreak estudio\_\allowbreak algoritmos.py --metodos media Bertalmio ejemplares} & Estudio de cada algoritmo: tamaño, forma, contraste y parámetros propios & 30 a 60 min \\
+\hline
+\texttt{python src/\allowbreak figuras\_\allowbreak estudio\_\allowbreak a2.py} & Figuras de las 12 fotos y de las máscaras del estudio de tamaño y forma & segundos \\
+\hline
+\texttt{python src/\allowbreak figuras\_\allowbreak memoria.py} y \texttt{python src/\allowbreak figura\_\allowbreak ejemplares\_\allowbreak cielo.py} & Figuras de la memoria que se dibujan desde los CSV & segundos \\
+\hline
+\texttt{python src/\allowbreak estabilidad\_\allowbreak bertalmio.py} & Prueba de estabilidad del módulo del gradiente & segundos \\
+\hline
+\texttt{python src/\allowbreak verificar.py --por-tipo 1} & Repite una muestra (3 fotos) del experimento principal y comprueba que el error coincide con el guardado & unos 7 min \\
+\hline
+\texttt{python src/\allowbreak mi\_\allowbreak experimentacion.py} & Lo mismo que el cuaderno 10, desde la terminal; admite \texttt{--carpeta}, \texttt{--ancho} y \texttt{--semilla} & \\
+\hline
+\end{longtable}\endgroup
+
+\subsection{Problemas habituales}
+
+\begin{itemize}
+    \item \texttt{command not found: python}: falta activar el entorno (\texttt{source .venv/\allowbreak bin/\allowbreak activate}) o usar \texttt{python3}.
+    \item \texttt{Terminado en 0 s} al repetir un experimento: no es un error. El script ya tenía todos los resultados y no ha medido nada; hay que dar otro archivo de salida para repetirlo.
+    \item El tiempo medido cambia entre ejecuciones y entre ordenadores; el error, no: con las mismas fotos y semillas sale exactamente igual.
+    \item Las fotos del cuaderno 10 deben estar sanas: el programa las daña él para poder medir el error.
+\end{itemize}
+
+\section{Uso de IA en este trabajo}\label{sec:ia}
+
+\begin{itemize}
+    \item \textbf{Herramientas usadas:} Juan Luis ha usado Claude (Anthropic), a través de la aplicación de escritorio Claude Code, con el modelo Claude Sonnet 5.5 y, para dar forma al método de Bertalmio, Claude Opus 5.5. Alejandro ha usado ChatGPT (OpenAI, familia GPT-6 y GPT-6.2), mediante acceso web. Tipo de cuenta: en ambos casos personal y de pago.
+    \item \textbf{Objetivo y qué se ha hecho con ella:} en la Fase~1 sirvió para entender los modelos del artículo, para una primera base del documento y para escribir en LaTeX (apartado de uso de IA del Seguimiento 1). En la Fase~2, paso a paso, la IA ayudó a escribir y depurar el código de la parte de Juan Luis: los módulos \texttt{src/mascaras.py}, \texttt{src/metricas.py}, \texttt{src/difusion.py} y \texttt{src/bertalmio.py}; los cuatro cuadernos de \texttt{notebooks}; el \emph{Readme}; y el archivo con el origen de las imágenes. También ha descargado las 100 imágenes originales del conjunto indicado, para no tener que ir descargándolas a mano, y ha redactado el borrador del documento a partir del del Seguimiento~1 y de los resultados de los cuadernos, para que Juan Luis lo llenara con información propia y real y cambiara lo que no le parecía bien.
+    \item \textbf{Fase 3 (parte de Juan Luis):} la IA ha ayudado a escribir y depurar los scripts de experimentos y de tablas y gráficas de \texttt{src/} y los cuadernos 07 a 10; a analizar los resultados; a redactar la experimentación, las conclusiones, este apartado y el resumen; a preparar las diapositivas y el \emph{Readme}; y a elaborar material propio para estudiar la defensa a partir de las diapositivas de la asignatura y del artículo.
+    \item \textbf{Parte de Alejandro:} ChatGPT sirvió para interpretar el artículo de Criminisi, organizar y revisar el módulo y el cuaderno de ejemplares, diseñar una explicación visual iterativa, revisar la notación de la memoria y preparar la integración de las diapositivas. Se reutilizaron los resultados guardados en el repositorio para el estudio del tamaño de parche; las cifras se cotejaron con las tablas de medianas. La reconstrucción del ejemplo sintético de las diapositivas proviene de una implementación didáctica y no es una salida de un generador de imágenes.
+    \item \textbf{Qué hemos aprovechado y qué hemos cambiado:} el código se ha usado como base después de ejecutarlo y comprobarlo. Hemos decidido nosotros el plan (empezar por la media y seguir con Bertalmio, y pedir que Bertalmio ``se vea como en las fotografías del artículo'', lo que llevó a reproducir su Fig.~4), el conjunto y el número de imágenes, y qué cosas se dejaban como estaban (por ejemplo, el documento del Seguimiento 1, ya entregado). Juan Luis explicó con sus palabras cómo funciona la media y la IA revisó y corrigió su explicación, igual que la del método de Bertalmio.
+    \item \textbf{De dónde sale la media de los cuatro vecinos:} la fórmula la propuso la IA como punto de partida. No sale de un artículo concreto. La hemos derivado y comprobado: es la discretización más sencilla del laplaciano ($I+\tfrac14\Delta I$) y el cuaderno de difusión verifica que se comporta como dice (por ejemplo, una rampa lineal se restaura exacta). Por eso la presentamos como propuesta de partida y no como método del artículo.
+    \item \textbf{Verificación de las respuestas:} ejecutamos cada cuaderno de principio a fin; probamos cada función con casos calculables a mano; comparamos la versión con matrices de la media con otra escrita píxel a píxel; contrastamos las ecuaciones de Bertalmio con su artículo original, anotando la ecuación y la página de cada una; y comparamos las fórmulas con una implementación pública del método \cite{parisotto}, sin copiar su código. \emph{Errores relevantes detectados y corregidos en la Fase~2:} el cuaderno de métricas afirmaba que rellenar el hueco con la media de la imagen mejoraba el error, y al comprobar los números resultó falso (la media del hueco, en torno a 200, está lejos de la de la imagen, en torno a 143), así que se reescribió; una explicación del resultado de Bertalmio sobre una foto real era incorrecta y se corrigió con lo que mostraban las imágenes; y la primera versión de Bertalmio no funcionaba con el hueco plano, lo que llevó a descubrir que el valor de partida es decisivo.
+    \item \textbf{Verificación en la Fase~3:} los experimentos se vuelven a ejecutar con \texttt{src/verificar.py} y las tablas y gráficas se recalculan en el cuaderno 09 (apartado~\ref{sec:verificacion}). \emph{Errores detectados y corregidos:} una diapositiva daba como ganador a Bertalmio donde los datos daban a ejemplares; se afirmaba un umbral de ruido que no se había medido y se sustituyó por el intervalo medido (entre 20 y 40); la IA añadió a la bibliografía referencias que no se habían consultado, Juan Luis lo detectó y se retiraron; la memoria afirmaba que no había más fotos de textura que cumplieran el criterio y al repetir el experimento se vio que sí las hay; y se corrigieron un comando erróneo del \emph{Readme} y filas que se perdían en la tabla de tiempos.
+    \item \textbf{Datos y permisos:} se facilitó a la herramienta la copia en PDF del artículo de Bertalmio et al., descargada por Juan Luis de la ACM, el artículo base, las diapositivas de la asignatura y las instrucciones y la rúbrica del trabajo, para consulta académica. Las fotografías son del conjunto OpenPhoto Restore (licencia CC BY 4.0, fotografías de Unsplash). No se han compartido datos personales. \emph{Material sintético:} las imágenes de ejemplo de los cuadernos (elipses, bordes, rampas), todas las máscaras y todas las figuras de este documento las genera nuestro código; las restauraciones son el resultado de nuestros algoritmos, no de un modelo generativo.
+    \item \textbf{Trazabilidad:} tres ejemplos de instrucciones de Juan Luis, escritas tal cual.
+    \begin{enumerate}
+        \item ``Te he puesto el modelo Opus 5.5 para ver si puedes dale forma a Bertalmio y corregirlo para que se vea como en las fotografias del proyecto''. \emph{Se aprovechó:} la versión final de \texttt{src/bertalmio.py}, que reproduce la Fig.~4 del artículo. \emph{Se cambió o descartó:} la primera versión, que con el hueco plano no propagaba nada; se probaron y descartaron otras causas (el sentido de $N$, el límite de estabilidad de $\Delta t$ y la multirresolución) y se cambió el valor de partida por defecto a la difusión simple.
+        \item ``En la diapositiva 24 gana ejemplares no? Revisa esas diapositivsa y se real con los datos y deducciones''. \emph{Se aprovechó:} la revisión de los títulos y las cifras de las diapositivas contra los datos. \emph{Se cambió:} el texto que daba la ventaja a Bertalmio, y otras afirmaciones sobre el ruido y las curvas que iban más allá de lo medido.
+        \item ``Me gustaria que el notebook fuera un poco mas progresivo, que pintara los gradiantes y las lineas, que se viera la diferencia entre iteraciones y las cosas que ha hecho esa interacion, es decir, que se vea el progreso y el algoritmo''. \emph{Se aprovechó:} las secciones ``Qué hace cada iteración'' de los cuadernos 03 y 04. \emph{Se cambió:} una afirmación del primer texto (``casi todo el hueco queda igual'') no coincidía con el contador (los 256 píxeles cambiaban) y se corrigió con un umbral relativo; también se corrigió una frase sobre el anillo que no coincidía con la figura, y la escala de color de los paneles, que ocultaba el interior del hueco.
+    \end{enumerate}
+    \item \textbf{Trazabilidad (Alejandro):} ejemplos de instrucciones reales: ``Mira el documento original de Criminisi.'' (se contrastó la notación con el artículo); ``No se si es mas facil poner parche interseccion $\Phi$ ya que es la zona fuente.'' (se aclaró la distinción entre fuente fija y región conocida actual y se corrigió la memoria); ``Quiero que las diapositivas queden visualmente claras, sin texto innecesario.'' (se simplificaron las láminas y se hizo visible la fórmula de prioridad).
+\end{itemize}
+
+
+
+\section{Conclusiones}\label{sec:conclusiones}
+
+
+\textbf{Resultados.}
+\begin{itemize}
+    \item \textbf{En fotos reales la media es la mejor opción por defecto} (apartado~\ref{sec:principal}). Con 34 fotos y 8 máscaras (272 casos) gana en 142, Bertalmio en 97 y ejemplares en 33, y tarda de 0,12 a 0,15~s de media frente a varios segundos de los otros dos.
+    \item \textbf{Bertalmio casi empata con la media en error medio y es mucho más lento.} Los contrastes de signos no le dan ventaja en fotos lisas ni con estructura, y en textura gana la media. Su ventaja aparece en imágenes sintéticas con contornos nítidos (apartado~\ref{sec:escenarios}): borde recto y cresta ondulada. Con un hilo fino ocurre lo contrario, porque lo borra.
+    \item \textbf{Ejemplares tiene el mayor error medio en los tres tipos de foto}, más del doble que la media en textura, pero es el mejor con diferencia cuando lo que falta se repite o continúa en otra zona: error 0 con rayas y bloques exactos. Con ruido gaussiano sigue ganando con desviación 20 y ya pierde con 40.
+    \item \textbf{Huecos grandes} (apartado~\ref{sec:grandes}). Con 64 a 128 píxeles de lado, ejemplares sigue teniendo más error que la media en la mayoría de las fotos ($p\leq0{,}001$), y con 128 píxeles los tiempos son de unos 4~s la media, 38~s Bertalmio y 35~s ejemplares.
+    \item \textbf{Parámetros} (apartado~\ref{sec:algoritmos}). En ejemplares, de los tres tamaños de parche probados, 9 píxeles da el menor MSE mediano (722,9), mientras que 7 da el menor tiempo mediano (4,92~s). En la media bastan de 100 a 250 iteraciones. En Bertalmio lo que más decide es el valor de partida del hueco (con ruido el error es casi 3 veces mayor), y con 25 ciclos se obtiene el mismo error que con 600, unas 18 veces más rápido.
+    \item \textbf{Hipótesis} (apartado~\ref{sec:hipotesis-veredicto}). H1 queda refutada; H2 no se confirma; H3 se confirma para curvas cerradas (con un hueco de 32 píxeles, Bertalmio empata con la media en radio 20 y es peor con 12); y H4 se confirma solo en parte.
+\end{itemize}
+
+\textbf{Límites.} Las fotos están reducidas a 256 píxeles de ancho, hay pocas por tipo, la clasificación es automática y los tiempos son de un único ordenador. El MSE favorece el borrón frente a un trozo bien dibujado pero distinto del original, así que la comparación visual es necesaria junto a las métricas. Se ha revisado el criterio de desempate de ejemplares en zonas lisas (apartado~\ref{sec:observaciones}); no se ha medido una alternativa, por lo que se conservan las cifras de la implementación original.
+
+\textbf{Propuestas de mejora o extensión.}
+\begin{itemize}
+    \item Probar un desempate por cercanía entre parches con SSD igual y repetir los experimentos.
+    \item Probar la multirresolución de Bertalmio, que su artículo menciona para huecos grandes.
+    \item Usar un criterio de parada que no dependa de un número fijo de ciclos.
+    \item Añadir una medida de calidad que penalice el emborronado.
+\end{itemize}
+
+\textbf{Planificación.} Juan Luis ha dedicado 54,5~h frente a las 50 previstas: 11,5, 21 y 22~h en las tres fases, frente a 12, 20 y 18 (apartado~\ref{sec:tiempos}); las 4~h de más de la Fase~3 son el estudio previo a la defensa y la corrección final de las diapositivas y de la memoria. Respecto a lo planeado, en difusión hay dos métodos en vez de uno, la documentación pidió horas que no estaban previstas en la Fase~2 y la experimentación se hizo con 34 de las 100 fotos por el tiempo de cálculo. Alejandro ha registrado 42~h hasta el Seguimiento~3 y ha previsto 8~h de cierre (estudio, memoria, presentación y defensa) hasta las 50 planificadas.
+
+\textbf{Lecciones aprendidas.} Lo que un artículo no fija (el valor de partida, la escala de los valores) puede decidir si el método funciona. Un resultado en una imagen sintética no se traslada sin más a fotos reales. Sobre la IA: acelera el código, los experimentos y la redacción, pero hay que contrastar cada afirmación con los datos, porque cometió errores (apartado~\ref{sec:ia}).
+
+\section{Autoevaluación}\label{sec:autoevaluacion}
+
+Puntuación que cada miembro considera justa en cada apartado de la rúbrica (en verde, el nivel elegido). Comprensión y dominio cuenta triple y Objetivos doble; la nota sobre 7 es la suma ponderada dividida entre 12 y multiplicada por 7.
+
+\textbf{Juan Luis Rodríguez Artiaga.} El trabajo ha sido intenso: hemos tenido que buscar la manera más óptima de poder hacer una experimentación que tuviera el balance de completa, que diera tiempo a explicarla en la exposición y muy didáctica, además del análisis inicial de los métodos elegidos, que nos costó entender y elegir. La memoria es bastante extensa, con muchas pruebas, evidencias y datos probados en un ordenador propio, fomentando la auto-experimentación del alumnado o de la persona que quisiera hacer sus propias pruebas con sus propias fotos. Si hay que ser autoexigente, diría que la cercanía de los seguimientos nos ha hecho darnos cuenta de lo poco que trabajamos de manera continua, dejando las cosas para el final, y de que tenemos que cambiar esa manera de trabajar para hacer un trabajo serio y completo. Volvería a repetir el tema, es muy interesante, aunque estos métodos clásicos tienen sus límites, ya que, como vemos en la experimentación, con huecos más grandes de un umbral los ejemplares pegan trozos que no corresponden o la difusión difumina demasiado la imagen.
+
+\clearpage\begin{center}\normalsize\textbf{Juan Luis Rodríguez Artiaga}\\[4pt]\footnotesize\renewcommand{\arraystretch}{1.25}\begin{tabular}{|>{\raggedright\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|}\hline\cellcolor{rosa}\textbf{Criterio} & \cellcolor{rosa}\textbf{Excelente (1)} & \cellcolor{rosa}\textbf{Bien (0,65)} & \cellcolor{rosa}\textbf{Regular (0,35)} & \cellcolor{rosa}\textbf{Mal (0)} \\ \hline\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Exposición}} \\ \hline
+\cellcolor{rosa}Comprensión y dominio (puntúa triple) & Se comprenden todos los conceptos y se muestra dominio al responder & \cellcolor{verde}Se comprenden la mayoría de los conceptos y se responde mayoritariamente bien & Varios conceptos no se comprenden o no se responde bien a más de una pregunta & Muchos conceptos no se comprenden y no se sabe responder a bastantes preguntas \\ \hline
+\cellcolor{rosa}Exposición didáctica & \cellcolor{verde}La exposición es clara y didáctica, con diapositivas ilustrativas y amenas & La mayoría de la exposición es clara y didáctica; diapositivas ilustrativas y amenas mayoritariamente & Exposición no muy clara ni didáctica o diapositivas no ilustran adecuadamente los conceptos & La exposición no es clara ni didáctica; diapositivas aburridas, no ilustran los conceptos \\ \hline
+\cellcolor{rosa}Integración del equipo & Todos participan y responden a las preguntas & \cellcolor{verde}Todos participan, pero no responden de igual forma & Claras diferencias en participación / respuestas de los miembros & Algún miembro no participa o no responde a nada \\ \hline
+\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Implementación}} \\ \hline
+\cellcolor{rosa}Objetivos (puntúa doble) & La implementación alcanza todos los objetivos marcados & \cellcolor{verde}La implementación alcanza la mayoría de los objetivos & La implementación alcanza algunos objetivos marcados & La implementación no alcanza los objetivos marcados \\ \hline
+\cellcolor{rosa}Aspectos didácticos & \cellcolor{verde}Implementación muy didáctica (paso a paso, explicaciones, parámetros ajustables...) & Implementación didáctica (se explican la mayoría de los pasos) & Implementación poco didáctica (se explican pocos pasos) & La implementación no es didáctica \\ \hline
+\cellcolor{rosa}Experimentación y conclusiones & \cellcolor{verde}La experimentación es amplia y se han inferido multitud de conclusiones & La experimentación es suficiente y se han inferido algunas conclusiones & La experimentación es simple y no se han inferido conclusiones & No se ha realizado experimentación \\ \hline
+\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Documentación}} \\ \hline
+\cellcolor{rosa}Contenidos & Los contenidos son muy completos y están ampliamente explicados. Bien organizados & \cellcolor{verde}Se echa de menos algún contenido/explicación o hay defectos en la organización & Faltan varios contenidos o explicaciones o está muy mal organizado & Falta contenido clave en el trabajo \\ \hline
+\cellcolor{rosa}Divulgación de los contenidos & Los contenidos se presentan de forma muy divulgativa (ejemplos, esquemas, imágenes...) & \cellcolor{verde}Mejorable / algún contenido no se presenta de forma divulgativa & Varios contenidos no se presentan de forma divulgativa / poca divulgación en general & Los contenidos se presentan de forma nada divulgativa \\ \hline
+\cellcolor{rosa}Bibliografía. Recursos científicos & Uso muy extenso de recursos científicos bien referenciados & \cellcolor{verde}Uso moderado de recursos científicos bien referenciados & Uso insuficiente de recursos científicos y/o mal referenciados & No se ha hecho uso de recursos científicos \\ \hline\multicolumn{5}{|r|}{\textbf{Suma ponderada: 8,85 de 12 \quad Nota sobre 7: 5,16}} \\ \hline\end{tabular}\end{center}
+
+\textbf{Alejandro Pineda Martín.} Mi aportación se ha centrado en el estudio del método de Criminisi, la preparación asistida y revisión de su implementación y del cuaderno explicativo, y la exposición didáctica de sus etapas mediante un ejemplo de reconstrucción completo. La experimentación conjunta proporciona suficientes casos para comparar los métodos; mi participación en ella ha sido menor que en el estudio teórico y la preparación de la exposición. Como mejora, revisaría los criterios de búsqueda y desempate de parches en zonas lisas. Los apartados relativos a la exposición son previsiones anteriores a la defensa.
+
+\clearpage\begin{center}\normalsize\textbf{Alejandro Pineda Martín}\\[4pt]\footnotesize\renewcommand{\arraystretch}{1.25}\begin{tabular}{|>{\raggedright\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|>{\centering\arraybackslash}p{3.1cm}|}\hline\cellcolor{rosa}\textbf{Criterio} & \cellcolor{rosa}\textbf{Excelente (1)} & \cellcolor{rosa}\textbf{Bien (0,65)} & \cellcolor{rosa}\textbf{Regular (0,35)} & \cellcolor{rosa}\textbf{Mal (0)} \\ \hline\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Exposición}} \\ \hline
+\cellcolor{rosa}Comprensión y dominio (puntúa triple) & Se comprenden todos los conceptos y se muestra dominio al responder & \cellcolor{verde}Se comprenden la mayoría de los conceptos y se responde mayoritariamente bien & Varios conceptos no se comprenden o no se responde bien a más de una pregunta & Muchos conceptos no se comprenden y no se sabe responder a bastantes preguntas \\ \hline
+\cellcolor{rosa}Exposición didáctica & \cellcolor{verde}La exposición es clara y didáctica, con diapositivas ilustrativas y amenas & La mayoría de la exposición es clara y didáctica; diapositivas ilustrativas y amenas mayoritariamente & Exposición no muy clara ni didáctica o diapositivas no ilustran adecuadamente los conceptos & La exposición no es clara ni didáctica; diapositivas aburridas, no ilustran los conceptos \\ \hline
+\cellcolor{rosa}Integración del equipo & Todos participan y responden a las preguntas & \cellcolor{verde}Todos participan, pero no responden de igual forma & Claras diferencias en participación / respuestas de los miembros & Algún miembro no participa o no responde a nada \\ \hline
+\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Implementación}} \\ \hline
+\cellcolor{rosa}Objetivos (puntúa doble) & La implementación alcanza todos los objetivos marcados & \cellcolor{verde}La implementación alcanza la mayoría de los objetivos & La implementación alcanza algunos objetivos marcados & La implementación no alcanza los objetivos marcados \\ \hline
+\cellcolor{rosa}Aspectos didácticos & Implementación muy didáctica (paso a paso, explicaciones, parámetros ajustables...) & \cellcolor{verde}Implementación didáctica (se explican la mayoría de los pasos) & Implementación poco didáctica (se explican pocos pasos) & La implementación no es didáctica \\ \hline
+\cellcolor{rosa}Experimentación y conclusiones & \cellcolor{verde}La experimentación es amplia y se han inferido multitud de conclusiones & La experimentación es suficiente y se han inferido algunas conclusiones & La experimentación es simple y no se han inferido conclusiones & No se ha realizado experimentación \\ \hline
+\multicolumn{5}{|l|}{\cellcolor{gris}\textbf{Documentación}} \\ \hline
+\cellcolor{rosa}Contenidos & Los contenidos son muy completos y están ampliamente explicados. Bien organizados & \cellcolor{verde}Se echa de menos algún contenido/explicación o hay defectos en la organización & Faltan varios contenidos o explicaciones o está muy mal organizado & Falta contenido clave en el trabajo \\ \hline
+\cellcolor{rosa}Divulgación de los contenidos & \cellcolor{verde}Los contenidos se presentan de forma muy divulgativa (ejemplos, esquemas, imágenes...) & Mejorable / algún contenido no se presenta de forma divulgativa & Varios contenidos no se presentan de forma divulgativa / poca divulgación en general & Los contenidos se presentan de forma nada divulgativa \\ \hline
+\cellcolor{rosa}Bibliografía. Recursos científicos & Uso muy extenso de recursos científicos bien referenciados & \cellcolor{verde}Uso moderado de recursos científicos bien referenciados & Uso insuficiente de recursos científicos y/o mal referenciados & No se ha hecho uso de recursos científicos \\ \hline\multicolumn{5}{|r|}{\textbf{Suma ponderada: 8,85 de 12 \quad Nota sobre 7: 5,16}} \\ \hline\end{tabular}\end{center}
+
+\section{Tabla de tiempos}\label{sec:tiempos}
+
+Las tablas recogen el tiempo dedicado hasta este seguimiento y se distinguen de las 50 horas previstas en la planificación del apartado~\ref{sec:planificacion}.
+
+\noindent\textbf{Tiempos de Juan Luis Rodríguez Artiaga}
+
+\begin{longtable}{|l|c|p{8.5cm}|}
+\hline
+\textbf{Fecha} & \textbf{Horas} & \textbf{Actividad realizada} \\
+\hline
+\endhead
+\multicolumn{3}{|l|}{\textit{Fase 1}} \\
+\hline
+3/11/2026 & 3 & Lectura del artículo base, redacción de la propuesta (borrador del documento) y planificación y reparto de tareas con Alejandro \\
+\hline
+6/11/2026 & 1 & Lectura y corrección de fórmulas del planteamiento teórico (difusión) \\
+\hline
+7/11/2026 & 2 & Estudio de la difusión simple, que sustituye cada píxel del hueco por la media de sus vecinos \\
+\hline
+8/11/2026 & 2 & Estudio del método de difusión de Bertalmio et al.\ \cite{bertalmio2000} \\
+\hline
+9/11/2026 & 3,5 & Preparación del Seguimiento 1, contraste de las ecuaciones de difusión con el artículo original y pulido del entregable \\
+\hline
+\textbf{Total Fase 1} & \textbf{11,5} & \\
+\hline
+\multicolumn{3}{|l|}{\textit{Fase 2}} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{1} & \tc{Creación del repositorio: estructura de carpetas, \emph{Readme}, archivo de versiones y carpeta de imágenes} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{0,5} & \tc{Selección de las 100 imágenes originales del conjunto de prueba y registro de su origen y licencia} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{2,5} & \tc{Desarrollo con ayuda de IA, pruebas y revisión del generador de máscaras (cuadrado, círculo, irregular, arañazo y motas) y de su cuaderno} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{2} & \tc{Desarrollo con ayuda de IA, pruebas y revisión de las funciones de MSE, PSNR y cronometrado, y de su cuaderno} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{2,5} & \tc{Desarrollo con ayuda de IA, pruebas y revisión de la difusión simple (media de los cuatro vecinos) y de su cuaderno} \\
+\hline
+\filan \tc{10--12/11/2026} & \tc{4,5} & \tc{Desarrollo con ayuda de IA, pruebas y revisión de la propagación de isófotas de Bertalmio (ecuaciones (1) a (10)) y de su cuaderno} \\
+\hline
+\filan \tc{10--11/11/2026} & \tc{1,5} & \tc{Comprobación de Bertalmio con la Fig.~4 del artículo y con distintos valores de partida} \\
+\hline
+\filan \tc{11/11/2026} & \tc{2} & \tc{Cuadernos 03 y 04: explicación paso a paso de las iteraciones (isófotas, gradiente y cambios)} \\
+\hline
+\filan \tc{11/11/2026} & \tc{1} & \tc{Revisión de los objetivos de la Fase 2: estado de cada objetivo y de las hipótesis} \\
+\hline
+\filan \tc{12/11/2026} & \tc{2} & \tc{Redacción de los apartados de Implementación y Experimentación del documento, con sus tablas y figuras} \\
+\hline
+\filan \tc{12/11/2026} & \tc{1} & \tc{Redacción del resto del documento: resumen, uso de IA, conclusiones y tabla de tiempos} \\
+\hline
+\filan \tc{12/11/2026} & \tc{0,5} & \tc{Redacción del informe individual y de la hoja de tiempos} \\
+\hline
+\textbf{Total Fase 2} & \textbf{21} & \\
+\hline
+\multicolumn{3}{|l|}{\textit{Fase 3}} \\
+\hline
+24/11/2026 & 0,5 & Investigación: diseño de la experimentación (qué medir, con qué máscaras y fotos) y lectura de los resultados para extraer conclusiones \\
+\hline
+24/11/2026 & 1 & Desarrollo con ayuda de IA, pruebas y revisión del script de experimentos y del cronometraje de los tres métodos \\
+\hline
+24/11/2026 & 1,5 & Primeros experimentos con la media y Bertalmio (ciclos, iteraciones, casos variados y controles), que han pasado al anexo \\
+\hline
+24/11/2026 & 1 & Redacción del documento de la Fase 3 con los resultados y las figuras \\
+\hline
+26/11/2026 & 1,5 & Experimentos con tipos de imagen: experimento principal con 34 fotos clasificadas (lisas, con estructura y con textura), 8 máscaras y los tres métodos, y escenas construidas (borde recto, línea fina y repeticiones) \\
+\hline
+26/11/2026 & 1,5 & Estudio de cada algoritmo (tamaño, forma, contraste y parámetros propios), huecos grandes, bordes curvos, repetición con ruido y contrastes de signos de las hipótesis \\
+\hline
+27/11/2026 & 1 & Redacción de la experimentación: tipos de imagen, estudio de cada algoritmo, huecos grandes y escenas construidas \\
+\hline
+27/11/2026 & 1 & Redacción de las hipótesis, las conclusiones y revisión del documento \\
+\hline
+28/11/2026 & 1,5 & Diapositivas: índice, estructura y pasos de la media y de Bertalmio \\
+\hline
+29/11/2026 & 1,5 & Diapositivas de experimentación: gráficas con sus cifras clave \\
+\hline
+29/11/2026 & 1 & Fórmulas de las diapositivas rehechas en LaTeX \\
+\hline
+29/11/2026 & 1 & Un caso de ejemplo (original, máscara y solución) junto a cada gráfica \\
+\hline
+29/11/2026 & 0,5 & Ajustes de la redacción del documento final \\
+\hline
+30/11/2026 & 1 & Revisión de las diapositivas: corrección de fallos y comprobación de cifras \\
+\hline
+30/11/2026 & 1 & Ensayo y comprobación de los cuadernos de verificación \\
+\hline
+30/11/2026 & 1 & Informe individual y hoja de tiempos \\
+\hline
+30/11/2026 & 0,5 & Subida al repositorio y preparación de los PDF de entrega \\
+\hline
+5--8/12/2026 & 2 & Estudio previo a la defensa: laplaciano, gradiente, dirección de las isófotas, $\beta$ y limitadores de pendiente, métricas y resultados, con ejercicios de preguntas \\
+\hline
+5--9/12/2026 & 2 & Corrección de las diapositivas y de la memoria antes de la entrega \\
+\hline
+\textbf{Total Fase 3} & \textbf{22} & \\
+\hline
+\textbf{TOTAL (Fases 1, 2 y 3)} & \textbf{54,5} & \\
+\hline
+\end{longtable}
+{\small El total de cada día es el real; el reparto de las horas entre las tareas de un mismo día es aproximado.}
+
+\bigskip
+
+\noindent\textbf{Tiempos de Alejandro Pineda Martín}
+
+\begin{longtable}{|l|c|p{8.5cm}|}
+\hline
+\textbf{Fecha} & \textbf{Horas} & \textbf{Actividad realizada} \\
+\hline
+\endhead
+\multicolumn{3}{|l|}{\textit{Fase 1}} \\
+\hline
+8/11/2026 & 1,25 & Análisis del funcionamiento iterativo: máscara, borde y parches objetivo y fuente \\
+\hline
+8/11/2026 & 2,75 & Estudio de la prioridad, los términos de confianza y de datos y la selección por SSD \\
+\hline
+8/11/2026 & 2,25 & Prueba y observación de una implementación en Python generada con ayuda de IA \\
+\hline
+8/11/2026 & 1 & Redacción de apuntes propios sobre el procedimiento, las fórmulas y las limitaciones \\
+\hline
+\textbf{Total Fase 1} & \textbf{7,25} & \\
+\hline
+\multicolumn{3}{|l|}{\textit{Fase 2}} \\
+\hline
+11--12/11/2026 & 3,50 & Revisión del artículo de 2023, referencias originales y traducción de pasajes técnicos \\
+\hline
+13--15/11/2026 & 4,00 & Estudio de Bertalmio, Chan y Shen, y Cheng; comparación de enfoques de restauración \\
+\hline
+16/11/2026 & 3,50 & Estudio de Criminisi: prioridad, isófotas, SSD, confianza y limitaciones \\
+\hline
+17/11/2026 & 2,00 & Revisión de objetivos, estructura del repositorio y diseño del módulo y cuaderno \\
+\hline
+18/11/2026 & 3,50 & Preparación asistida y primeras pruebas de \texttt{ejemplares.py} y \texttt{05\_ejemplares.ipynb} \\
+\hline
+18/11/2026 & 3,25 & Lectura del código y comprobación del cuaderno: ventanas, recortes y bucle principal \\
+\hline
+\textbf{Total Fase 2} & \textbf{19,75} & \\
+\hline
+\multicolumn{3}{|l|}{\textit{Fase 3: hasta el 2/12/2026}} \\
+\hline
+25/11/2026 & 2,25 & Relectura de la prioridad, confianza y propagación estructural de Criminisi; preparación de la explicación \\
+\hline
+26/11/2026 & 2,25 & Revisión de ejemplos de eliminación visual y pruebas sobre máscaras artificiales \\
+\hline
+27/11/2026 & 2,00 & Análisis de la comparación común de MSE, PSNR, tiempos y casos con estructuras y texturas \\
+\hline
+29/11/2026 & 1,75 & Revisión de la variación del tamaño de parche (5, 7, 9) y de sus tablas de resultados \\
+\hline
+30/11/2026 & 1,75 & Integración de los cambios en el repositorio, resolución de conflictos y revisión del cuaderno 05 \\
+\hline
+1/12/2026 & 2,50 & Preparación de láminas explicativas: regiones, prioridad, isófotas, búsqueda y copia de parches \\
+\hline
+2/12/2026 & 1,00 & Selección y revisión de diagramas, figuras del artículo y casos visuales de los experimentos \\
+\hline
+2/12/2026 & 1,50 & Revisión de conclusiones y preparación del informe individual y hoja de tiempos \\
+\hline
+\textbf{Total Fase 3} & \textbf{15,00} & \\
+\hline
+\textbf{Total registrado} & \textbf{42,00} & Fases 1, 2 y 3 \\
+\hline
+\multicolumn{3}{|l|}{\textit{Cierre: estimación de la dedicación adicional}} \\
+\hline
+3--4/12/2026 & 2,00 & Estudio detallado del algoritmo y preparación de ejemplos para la exposición \\
+\hline
+5/12/2026 & 2,00 & Elaboración y revisión de las diapositivas de ejemplares \\
+\hline
+6/12/2026 & 2,00 & Revisión de la memoria, corrección de la notación e integración de la presentación conjunta \\
+\hline
+7--9/12/2026 & 2,00 & Preparación de la defensa, revisión del cuaderno y ensayo de la demostración (previsto) \\
+\hline
+\textbf{Total planificado} & \textbf{50,00} & 42~h registradas y 8~h de cierre \\
+\hline
+\end{longtable}
+
+
+
+\section{Anexo: estudios de cada algoritmo y primeras pruebas}\label{sec:anexo}
+
+Este anexo recoge los estudios que miran cada método por separado o con menos casos que los escenarios de la experimentación: el primer cronometraje, los estudios comunes (tamaño, forma y contraste) y propios de cada algoritmo, y los casos variados. Son la base de varias decisiones del documento (por ejemplo, partir de la media en Bertalmio o usar 25 ciclos), pero la comparación principal de los tres métodos está en el apartado~\ref{sec:experimentacion}.
+
+\subsection{Primer experimento: cronometraje}\label{sec:crono}
+
+El cuaderno \texttt{notebooks/06\_cronometraje.ipynb} mide cuánto tarda cada método y cuánto error tiene, sobre \textbf{una sola foto} (rocas y cielo), con tres repeticiones por caso. Las repeticiones casi no varían: en cada caso el mínimo y el máximo difieren en milésimas o décimas de segundo.
+
+\subsubsection{Experimento A: tamaño del hueco}
+
+Foto reducida a 256 píxeles de ancho, con un hueco cuadrado en el centro de lado 8, 16, 32 y 64. Tiempo medio en segundos y MSE del hueco:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|cc|cc|cc|}
+\hline
+ & & \multicolumn{2}{c|}{\textbf{media}} & \multicolumn{2}{c|}{\textbf{Bertalmio}} & \multicolumn{2}{c|}{\textbf{ejemplares}} \\
+\textbf{Lado} & \textbf{Píxeles} & \textbf{t (s)} & \textbf{MSE} & \textbf{t (s)} & \textbf{MSE} & \textbf{t (s)} & \textbf{MSE} \\
+\hline
+8 & 64 & 0,002 & 46 & 0,116 & 55 & 0,182 & 195 \\ \hline
+16 & 256 & 0,005 & 180 & 0,447 & 224 & 0,444 & 186 \\ \hline
+32 & 1024 & 0,042 & 659 & 2,286 & 523 & 1,317 & 1990 \\ \hline
+64 & 4096 & 0,377 & 1150 & 5,799 & 1154 & 4,706 & 1789 \\ \hline
+\end{tabular}
+\caption{Tiempo medio y MSE del hueco según el lado del hueco cuadrado (una foto de 256 píxeles de ancho, 3 repeticiones).}
+\label{tab:crono-hueco}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/crono_cuadricula.png}
+\caption{Resultados del experimento A. Cada fila es un tamaño de hueco; se muestra un recorte de $120\times120$ píxeles centrado en el hueco, con el tiempo y el MSE del hueco de cada método.}
+\label{fig:crono-cuadricula}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/crono_hueco.png}
+\caption{Tiempo (escala log-log) y error según el tamaño del hueco.}
+\label{fig:crono-hueco}
+\end{figure}
+
+\subsubsection{Experimento B: tamaño de la imagen}
+
+La misma foto reducida a 128, 256, 384, 512 y 768 píxeles de ancho, con un hueco cuadrado fijo de lado 16:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|cc|cc|cc|}
+\hline
+ & \multicolumn{2}{c|}{\textbf{media}} & \multicolumn{2}{c|}{\textbf{Bertalmio}} & \multicolumn{2}{c|}{\textbf{ejemplares}} \\
+\textbf{Ancho} & \textbf{t (s)} & \textbf{it.} & \textbf{t (s)} & \textbf{it.} & \textbf{t (s)} & \textbf{it.} \\
+\hline
+128 & 0,007 & 177 & 1,102 & 569 & 0,081 & 10 \\ \hline
+256 & 0,005 & 112 & 0,443 & 225 & 0,446 & 12 \\ \hline
+384 & 0,005 & 133 & 0,382 & 194 & 0,929 & 11 \\ \hline
+512 & 0,004 & 102 & 0,373 & 186 & 2,085 & 13 \\ \hline
+768 & 0,005 & 97 & 0,278 & 135 & 4,700 & 13 \\ \hline
+\end{tabular}
+\caption{Tiempo medio e iteraciones según el ancho de la imagen, con un hueco de $16\times16$ píxeles.}
+\label{tab:crono-imagen}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/crono_imagen.png}
+\caption{Tiempo y error según el tamaño de la imagen. Los errores no se pueden comparar entre tamaños: el hueco cubre un trozo distinto de la foto al reducirla.}
+\label{fig:crono-imagen}
+\end{figure}
+
+\subsubsection{Lectura}
+
+\begin{itemize}
+    \item \textbf{Los tres métodos tardan más cuanto mayor es el hueco.} Del hueco de lado 8 al de lado 64: la media pasa de unas milésimas de segundo a unos 0,4~s, Bertalmio de 0,1 a unos 6~s y ejemplares de 0,2 a unos 5~s. Los números exactos están en la tabla~\ref{tab:crono-hueco} y cambian un poco de una ejecución a otra.
+    \item \textbf{La media es mucho más rápida} que los otros dos, decenas de veces. Bertalmio y ejemplares tienen tiempos del mismo orden con huecos de lado 16 a 64. Con lados 32 y 64 Bertalmio llega al límite de 600 ciclos, así que su tiempo está acotado por ese parámetro, no porque haya terminado de converger.
+    \item \textbf{El tiempo depende de cosas distintas.} La media y Bertalmio solo trabajan en la zona del hueco, y apenas dependen del tamaño de la imagen. Ejemplares busca el mejor parche en toda la imagen en cada iteración, y su tiempo crece con ella: de unos 0,08~s con 128 píxeles de ancho a unos 4,7~s con 768, es decir, unas 58 veces más con 36 veces más píxeles. Bertalmio incluso baja con la imagen (de unos 1,1~s a unos 0,3~s); una posible explicación es que el mismo hueco de $16\times16$ cae en una zona más lisa cuando la imagen es mayor, pero no lo hemos comprobado.
+    \item \textbf{Sobre la hipótesis H2} (el artículo base asigna tiempo alto a la difusión y bajo a los ejemplares): en esta foto \textbf{no se cumple}. La media es la más rápida y ejemplares es el más lento con imágenes grandes. Hay que decirlo con cautela, porque el tiempo depende de la implementación: la nuestra de difusión trabaja solo en el hueco y la de ejemplares usa búsqueda exhaustiva.
+    \item \textbf{Error:} crece con el tamaño del hueco en los tres métodos. En esta foto, la media y Bertalmio quedan casi igual con lado 64 y Bertalmio mejora a la media con lado 32; ejemplares tiene más MSE con huecos de 32 y 64. A la vista, la media y Bertalmio dejan una mancha borrosa y ejemplares deja trozos con bordes visibles. El MSE no recoge bien esa diferencia: un borrón puede tener menos error que un trozo bien dibujado pero mal colocado.
+\end{itemize}
+Todo esto es de \textbf{una sola foto}, con el hueco en el centro; sirve para decidir el diseño del experimento principal, no para concluir.
+
+
+\subsection{Experimentación de algoritmos}\label{sec:algoritmos}
+
+En este apartado se estudia cada algoritmo por separado, cambiando una sola cosa cada vez. Hay estudios \textbf{comunes} a todos los métodos, que permiten ver cómo reacciona cada uno a lo mismo, y estudios \textbf{propios} de cada método, sobre sus parámetros. Los comunes de tamaño del hueco y de forma de la máscara están en la parte A de la experimentación (apartado~\ref{sec:mascaras}); aquí queda el del contraste. Todo lo genera \texttt{src/estudio\_algoritmos.py}, que guarda un archivo con los datos de cada método en \texttt{resultados/estudio\_algoritmos/}; el cuaderno \texttt{notebooks/08\_estudio\_algoritmos.ipynb} repite algunos casos y comprueba que dan el mismo error que los datos guardados (en la ejecución del 26 de noviembre, 17 de 17). Los estudios comunes (con los tres métodos) y los propios de la media y de Bertalmio los ha hecho Juan Luis; los propios de ejemplares son de Alejandro (apartado~\ref{sec:ej-propios}).
+
+\subsubsection{Estudios comunes: contraste}
+
+Salvo que se diga otra cosa, los estudios usan \textbf{12 fotos reales}: las 4 más representativas de cada tipo (lisa, con estructura y con textura; apartado~\ref{sec:principal}), reducidas a 256 píxeles de ancho. Se da la \textbf{mediana} de los casos, para que unos pocos casos extremos no decidan el resultado, y el MSE es el del hueco (cuanto menor, mejor).
+
+\paragraph{Contraste.} Aquí se usan imágenes sintéticas de $256\times256$ en gris, con un borde o una línea fina que cruza el centro, donde está el hueco de $32\times32$. Se cambia la diferencia de gris entre los dos lados del borde (el contraste) de 10 a 240 (figura~\ref{fig:est-cborde}). Como el error de la difusión crece con el contraste al cuadrado, las gráficas muestran el \emph{MSE relativo}, que es el MSE dividido entre el contraste al cuadrado.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrrr}
+\hline
+Contraste & \multicolumn{2}{c}{Media} & \multicolumn{2}{c}{Bertalmio} & \multicolumn{2}{c}{Ejemplares} \\
+ & MSE & t (s) & MSE & t (s) & MSE & t (s) \\
+\hline
+10 & 6,9 & 0,01 & 6,0 & 0,35 & 0,3 & 4,47 \\
+20 & 24,1 & 0,02 & 9,3 & 2,16 & 0,9 & 4,52 \\
+40 & 89,0 & 0,03 & 31,0 & 2,17 & 3,4 & 4,99 \\
+80 & 345 & 0,03 & 94,2 & 2,18 & 13,5 & 4,82 \\
+160 & 1\,357 & 0,04 & 281 & 2,18 & 54,2 & 4,40 \\
+240 & 3\,035 & 0,04 & 520 & 2,19 & 122 & 4,63 \\
+\hline
+\end{tabular}
+\caption{Borde sintético que cruza el hueco de $32\times32$, con distinto contraste (diferencia de gris entre los dos lados). Mediana de 4 inclinaciones.}
+\label{tab:cborde}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/est_contraste_borde.png}
+\caption{MSE relativo (MSE dividido entre el contraste al cuadrado) del hueco cruzado por un borde, según el contraste.}
+\label{fig:est-cborde}
+\end{figure}
+
+Con un \textbf{borde}, la media mantiene un MSE relativo casi constante (entre 0,053 y 0,069): su error es proporcional al contraste al cuadrado, porque emborrona el borde. Bertalmio lo mejora cuanto más contraste hay: con contraste 240 su MSE es de 520 frente a 3035 de la media, casi 6 veces menos, y con contraste 10 no hay diferencia. Ejemplares es el que menos error tiene en todos los contrastes (122 con contraste 240, unas 25 veces menos que la media y unas 4 menos que Bertalmio; con contraste 160, 54 frente a 281 y 1357): copia el borde de otro tramo de la misma línea, que en una imagen sintética es idéntico. Esto no se repite con fotos reales (apartado~\ref{sec:principal}), donde los bordes no son tan limpios ni se repiten tan exactamente.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrrr}
+\hline
+Contraste & \multicolumn{2}{c}{Media} & \multicolumn{2}{c}{Bertalmio} & \multicolumn{2}{c}{Ejemplares} \\
+ & MSE & t (s) & MSE & t (s) & MSE & t (s) \\
+\hline
+10 & 4,8 & 0,00 & 5,5 & 0,36 & 0,0 & 4,62 \\
+20 & 18,4 & 0,01 & 20,1 & 0,43 & 0,0 & 4,49 \\
+40 & 73,9 & 0,01 & 83,6 & 0,62 & 0,0 & 4,45 \\
+80 & 291 & 0,01 & 323 & 0,80 & 0,0 & 4,57 \\
+160 & 848 & 0,02 & 962 & 1,78 & 0,0 & 4,43 \\
+240 & 1\,004 & 0,02 & 1\,137 & 1,81 & 0,0 & 4,44 \\
+\hline
+\end{tabular}
+\caption{Línea sintética de 3 píxeles de ancho que cruza el hueco de $32\times32$, con distinto contraste con el fondo. Mediana de 4 inclinaciones.}
+\label{tab:clinea}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/est_contraste_linea.png}
+\caption{MSE relativo del hueco cruzado por una línea fina de 3 píxeles, según el contraste.}
+\label{fig:est-clinea}
+\end{figure}
+
+Con una \textbf{línea fina} la media da un MSE algo menor que Bertalmio en todos los contrastes (por ejemplo, 848 frente a 962 con contraste 160): Bertalmio suaviza la línea en vez de continuarla, igual que con el hilo fino del apartado~\ref{sec:escenarios}. Ejemplares la reproduce exactamente (error 0 en todos los contrastes), por el mismo motivo que antes: copia otro tramo idéntico de la línea.
+
+\paragraph{Tipo de imagen.} El estudio por tipo de foto es el del experimento principal (tabla~\ref{tab:tipo}, apartado~\ref{sec:principal}): en las fotos lisas el error es mínimo; en las de estructura la mediana de Bertalmio queda por debajo de la de la media (458 frente a 588), aunque el contraste de signos no lo respalda ($p=0{,}09$); y en las de textura el error es el mayor de todos y la media es la mejor.
+
+\subsubsection{Estudios propios de la difusión (media de los cuatro vecinos)}\label{sec:media-propios}
+
+Son los parámetros de la media: cuántas iteraciones se hacen y cuándo se para. Se usa un hueco cuadrado de 32 píxeles en el centro de las 12 fotos.
+
+\paragraph{Número de iteraciones.} Se fija el número exacto de iteraciones, sin parada anticipada (tabla~\ref{tab:iter} y figura~\ref{fig:est-iter}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Iteraciones & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+10 & 808 & 0,00 & 10 \\
+50 & 606 & 0,01 & 50 \\
+100 & 579 & 0,01 & 100 \\
+250 & 611 & 0,03 & 250 \\
+500 & 618 & 0,05 & 500 \\
+1000 & 616 & 0,10 & 1\,000 \\
+hasta converger & 616 & 0,07 & 665 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de la media con distinto número de iteraciones (hueco de 32 píxeles). \emph{Hasta converger} usa una tolerancia de 0,001.}
+\label{tab:iter}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/est_iteraciones.png}
+\caption{MSE mediano de la media según las iteraciones.}
+\label{fig:est-iter}
+\end{figure}
+
+Con 10 iteraciones el hueco todavía no se ha rellenado (MSE de 808). El error baja hasta unas 100 iteraciones (579) y queda estable a partir de 250 (alrededor de 616, que es el valor al que converge). Iterar más no mejora el resultado: la media converge a un solo resultado, que es el de la ecuación de Laplace, y el pequeño mínimo cerca de 100 iteraciones es de un 6\,\%, algo que con 12 fotos no se puede distinguir de la variación entre fotos.
+
+\paragraph{Tolerancia de parada.} La media se detiene cuando ningún píxel cambia más de la tolerancia (tabla~\ref{tab:tol}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Tolerancia & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+1 & 709 & 0,00 & 19 \\
+0,1 & 602 & 0,01 & 106 \\
+0,01 & 618 & 0,03 & 310 \\
+0,001 & 616 & 0,07 & 665 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de la media según la tolerancia de parada (hueco de 32 píxeles).}
+\label{tab:tol}
+\end{table}
+
+Con tolerancia 1 se para pronto (19 iteraciones) y el hueco queda sin terminar (709). Con 0,1 ya se obtiene el resultado final (602 en 106 iteraciones). El valor 0,01 que usamos por defecto es más estricto de lo necesario: hace tres veces más iteraciones sin cambiar el error.
+
+\subsubsection{Estudios propios de Bertalmio}\label{sec:bert-propios}
+
+Son las decisiones de Bertalmio que el artículo no fija bien o que dependen de cada implementación: con qué valor se rellena el hueco antes de empezar, cuántos ciclos se hacen, el paso temporal y cuántos pasos de difusión se intercalan. Se usa el hueco cuadrado de 32 píxeles en el centro de las 12 fotos.
+
+\paragraph{Valor de partida del hueco.} Tres formas de empezar: con el resultado de la difusión simple, con un valor plano (la media de los píxeles conocidos) y con ruido (tabla~\ref{tab:inicio} y figura~\ref{fig:est-inicio}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Valor de partida & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+difusión simple & 627 & 2,20 & 600 \\
+media plana & 839 & 2,15 & 600 \\
+ruido & 1\,863 & 2,16 & 600 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de Bertalmio según el valor con que empieza el hueco.}
+\label{tab:inicio}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figuras/est_inicio.png}
+\caption{MSE mediano de Bertalmio según el valor de partida.}
+\label{fig:est-inicio}
+\end{figure}
+
+El valor de partida decide el resultado. Con un valor plano el MSE sube a 839 y con ruido a 1863, frente a 627 de la difusión simple: casi 3 veces más. Con 12 fotos reales se confirma lo que ya se vio con una imagen y con el ejemplo del artículo (cuaderno 04): el artículo dice que el resultado es robusto al valor de partida, y en nuestra implementación no lo es.
+
+\paragraph{Número máximo de ciclos.} Se limita el número de ciclos de inpainting y difusión (tabla~\ref{tab:ciclos}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Máximo de ciclos & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+25 & 630 & 0,12 & 25 \\
+50 & 630 & 0,22 & 50 \\
+100 & 623 & 0,39 & 100 \\
+200 & 611 & 0,76 & 200 \\
+600 & 627 & 2,20 & 600 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de Bertalmio según el máximo de ciclos (hueco de 32 píxeles).}
+\label{tab:ciclos}
+\end{table}
+
+El error casi no cambia entre 25 y 600 ciclos (entre 611 y 630), pero el tiempo sí: de 0,12 a 2,2~s. Para el MSE, 25 ciclos bastan y son unas 18 veces más rápidos. Es coherente con lo que se vio en el experimento de 160 casos con 20 fotos al azar.
+
+\paragraph{Paso temporal.} Es el $\Delta t$ de la actualización (tabla~\ref{tab:dt}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+$\Delta t$ & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+0,05 & 627 & 2,20 & 600 \\
+0,1 & 627 & 2,19 & 600 \\
+0,2 & 637 & 2,19 & 600 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de Bertalmio según el paso temporal (hueco de 32 píxeles).}
+\label{tab:dt}
+\end{table}
+
+Entre 0,05 y 0,1 no hay diferencia (627 en los dos) y con 0,2 el error sube un poco (637). El valor 0,1 del artículo es una elección razonable.
+
+\paragraph{Pasos de difusión por ciclo.} Cada ciclo intercala unos pasos de difusión, 2 en el artículo (tabla~\ref{tab:difusion}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Pasos de difusión & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+0 & 578 & 1,98 & 600 \\
+2 & 627 & 2,19 & 600 \\
+4 & 643 & 2,40 & 600 \\
+\hline
+\end{tabular}
+\caption{MSE mediano del hueco de Bertalmio según los pasos de difusión por ciclo (hueco de 32 píxeles).}
+\label{tab:difusion}
+\end{table}
+
+Sin difusión el MSE es el menor (578), y con 2 y 4 pasos sube (627 y 643). Para esta métrica, la difusión intercalada no ayuda, aunque el artículo la propone para suavizar las isófotas y evitar que se rompan.
+
+\paragraph{Con 160 casos y 20 fotos al azar.}\label{sec:ciclos}
+
+En la muestra aleatoria de 20 fotos Bertalmio llegaba al tope de 600 ciclos en la mayoría de los casos (apartado~\ref{sec:aleatoria}). Para ver si ese tope le perjudicaba se ha repetido el experimento con un máximo de 50, 100, 200 y 300 ciclos, sobre los mismos 160 casos (20 imágenes $\times$ 8 máscaras), y se ha comparado con los 600 ya medidos y con la media. Los resultados están en \texttt{resultados/ciclos\_bertalmio.csv}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+\textbf{Ciclos (máximo)} & \textbf{t medio (s)} & \textbf{MSE medio} & \textbf{Gana a la media} & \textbf{Cociente mediano} & \textbf{En el tope} \\
+\hline
+50 & 0,61 & 949 & 59/160 & 1,012 & 158/160 \\ \hline
+100 & 1,10 & 953 & 61/160 & 1,018 & 152/160 \\ \hline
+200 & 1,98 & 959 & 60/160 & 1,025 & 142/160 \\ \hline
+300 & 2,73 & 965 & 58/160 & 1,030 & 127/160 \\ \hline
+600 & 4,59 & 972 & 57/160 & 1,041 & 110/160 \\ \hline
+media & 0,10 & 930 & --- & --- & --- \\ \hline
+\end{tabular}
+\caption{Bertalmio con distinto máximo de ciclos, sobre los 160 casos. \emph{Gana a la media}: casos con menos MSE del hueco que la media. \emph{Cociente mediano}: mediana, por caso, del MSE de Bertalmio dividido entre el de la media (1 es igual). \emph{En el tope}: casos que llegaron al máximo de ciclos.}
+\label{tab:ciclos160}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/ciclos_bertalmio.png}
+\caption{Efecto del número de ciclos. A la izquierda, el MSE medio (nótese que el eje vertical es corto: las diferencias son de unos pocos puntos porcentuales). En medio, el MSE de Bertalmio dividido entre el de la media para cada máscara. A la derecha, el tiempo medio.}
+\label{fig:ciclos}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Con menos ciclos Bertalmio tampoco mejora a la media.} Con 50 ciclos su MSE medio es 949, casi igual que el 930 de la media, y gana en 59 de los 160 casos.
+    \item \textbf{El error medio sube un poco con los ciclos} (de 949 con 50 a 972 con 600), mientras que el tiempo crece casi en proporción (de 0,61 a 4,6 s). Con pocos ciclos Bertalmio se parece más a la media, que es su valor de partida; con 0 ciclos sería la media. Por eso con 50 ciclos el cociente mediano es de 1,01 y con 600 de 1,04.
+    \item \textbf{Por máscara:} solo con el hueco irregular el error baja al aumentar los ciclos (de 1441 a 1389). En los cuadrados de lado 16 y 64, los círculos, el arañazo y las motas sube algo, y en el cuadrado de lado 32 queda igual.
+    \item \textbf{No se ve un mínimo en un número intermedio de ciclos}, a diferencia del ejemplo del anillo del cuaderno 04, donde el error bajaba hasta el ciclo 199. En estos datos el error medio crece de forma continua de 50 a 600. Aun así, en 46 de los 160 casos 600 ciclos dan más de un 2\,\% más de MSE que 200.
+\end{itemize}
+
+\textbf{Qué se concluye.} El límite de 600 ciclos \textbf{no es la causa} de que Bertalmio no mejore a la media en estas imágenes: con menos ciclos tampoco mejora, solo es más rápido y se parece más a la media. Si hay que ahorrar tiempo, 50 ó 100 ciclos dan casi el mismo error que 600 con una fracción del tiempo. Esto sigue siendo con el MSE, con estas 20 imágenes y con el valor de partida que usamos (la media), y no dice nada de si Bertalmio sería mejor con imágenes que tengan contornos nítidos cruzando el hueco.
+
+\paragraph{Resumen.} El único parámetro que decide el resultado es el valor de partida. El máximo de ciclos, el paso temporal y la difusión intercalada cambian el error en torno a un 10\,\% o menos, así que para ahorrar tiempo se pueden usar 25 a 100 ciclos en vez de 600, con el mismo error. Las pruebas anteriores con una sola foto (reproducción del ejemplo del artículo y valor de partida con el anillo) están en el apartado~\ref{sec:pruebas}.
+
+\subsubsection{Estudios propios de ejemplares}\label{sec:ej-propios}
+
+Se ha estudiado el tamaño del parche manteniendo constantes la imagen y la máscara: 12 fotografías (cuatro por tipo), hueco cuadrado central de lado 32 píxeles, y parches de 5, 7 y 9 píxeles. En total, 36 ejecuciones. Los datos se guardan en \texttt{resultados/estudio\_algoritmos/ejemplares.csv} y el resumen en \texttt{estudio.md}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrr}
+\hline
+Lado del parche & MSE del hueco & Tiempo (s) & Iteraciones \\
+\hline
+5 & 922,2 & 5,99 & 104 \\
+7 & 1\,451,4 & 4,92 & 58 \\
+9 & 722,9 & 5,43 & 40 \\
+\hline
+\end{tabular}
+\caption{Medianas de los 12 casos para cada tamaño del parche de ejemplares.}
+\label{tab:parche}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/ale_parche.png}
+\caption{MSE mediano del hueco según el tamaño del parche (12 fotos, hueco de 32 píxeles).}
+\label{fig:parche}
+\end{figure}
+
+El parche de 9 obtiene el menor error mediano, pero el efecto del tamaño no es monótono. Un parche grande contiene más contexto para comparar y puede copiar más píxeles en una iteración, lo que explica la disminución observada de 104 a 40 iteraciones. No obstante, aumenta el coste de cada comparación. El menor tiempo mediano corresponde a 7 píxeles, no a 9. Por ello, mantenemos 9 como tamaño por defecto, sin afirmar que sea óptimo para todas las imágenes. La variación por tipo de imagen y la interacción con el tamaño del hueco son posibles extensiones.
+
+
+\subsection{Casos variados: huecos sobre bordes y sobre textura}\label{sec:variados}
+
+El experimento principal tenía los huecos en posiciones al azar, y casi nunca caían sobre un borde nítido. Para probar el caso en el que se espera que Bertalmio funcione, se ha hecho otro con \textbf{20 fotos distintas de las 20 anteriores} (de menos a más detalle), con tres huecos en cada una colocados a propósito: un \textbf{cuadrado} sobre un borde nítido, un \textbf{círculo} sobre una zona con textura y un \textbf{rayón} de 3 píxeles que cruza un borde. El lugar de cada hueco se elige midiendo, con el gradiente de la imagen, la energía (cuánto cambia) y la coherencia (si los bordes van en una misma dirección) en una banda alrededor: un borde tiene mucha de las dos, una textura tiene mucha energía y poca coherencia. Se compara la media con Bertalmio (hasta 600 ciclos). El script es \texttt{src/comparacion\_variada.py}, los datos están en \texttt{resultados/comparacion\_variada.csv} y la comparación visual, foto por foto, con su MSE y su PSNR sobre el hueco, en el PDF \texttt{Comparacion\_media\_Bertalmio\_casos\_variados.pdf}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|c|cc|cc|c|}
+\hline
+ & & \multicolumn{2}{c|}{\textbf{media}} & \multicolumn{2}{c|}{\textbf{Bertalmio}} & \textbf{Bertalmio} \\
+\textbf{Hueco} & \textbf{Casos} & \textbf{MSE} & \textbf{PSNR (dB)} & \textbf{MSE} & \textbf{PSNR (dB)} & \textbf{gana} \\
+\hline
+Cuadrado sobre un borde & 20 & 1477 & 18,9 & 1501 & 19,5 & 13/20 \\ \hline
+Círculo sobre textura & 20 & 2119 & 16,2 & 1986 & 16,7 & 12/20 \\ \hline
+Rayón cruzando un borde & 20 & 214 & 27,0 & 205 & 27,4 & 12/20 \\ \hline
+\end{tabular}
+\caption{Medias sobre las 20 fotos de cada tipo de hueco, sobre el hueco. \emph{Bertalmio gana}: casos con menos MSE que la media.}
+\label{tab:variados}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figuras/variados_dispersion.png}
+\caption{Los 60 casos. Los puntos por debajo de la diagonal son casos en los que Bertalmio tiene menos MSE que la media.}
+\label{fig:variados}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Aquí Bertalmio gana algo más que pierde, pero la ventaja es pequeña.} Tiene menos MSE en 37 de los 60 casos, la mediana del cociente entre su MSE y el de la media es 0,96, y en 25 casos mejora más de un 10\,\% mientras que en 15 empeora más de un 10\,\%. Con 60 casos, un test del signo da una probabilidad de 0,09 de ver tantas victorias solo por azar (bilateral), así que \textbf{no es concluyente}.
+    \item \textbf{La media del MSE y la del PSNR no dicen lo mismo en los cuadrados:} la media del MSE es algo mayor con Bertalmio (1501 frente a 1477), pero la del PSNR es algo mayor también con Bertalmio (19,5 frente a 18,9 dB). Es lo esperable: el PSNR está en escala logarítmica y pesa más los casos con poco error, mientras que la media del MSE la dominan los casos con mucho error.
+    \item \textbf{Según el detalle de la foto:} con fotos de poca energía Bertalmio gana en 8 de 18 casos (cociente mediano 1,08), con energía intermedia en 17 de 21 (0,88) y con mucha energía en 12 de 21 (0,99). Son 18 a 21 casos por grupo; es una tendencia, no un resultado.
+    \item \textbf{Tiempo:} la mediana de Bertalmio es de 2,4 s y la de la media de 0,04 s.
+\end{itemize}
+
+\textbf{Esto solo no basta para concluir}: en este experimento cambiaron a la vez la posición de los huecos (dirigidos, en vez de al azar) y las fotos (20 nuevas). El control del apartado siguiente lo separa.
+
+\paragraph{Control: la posición del hueco y las fotos, por separado}\label{sec:control}
+
+Para saber qué causa la diferencia se han hecho tres experimentos más con las mismas formas y tamaños de hueco (cuadrado de lado 32, círculo de radio 20 y rayón de 3 píxeles), hasta completar las cuatro combinaciones de dos cosas: las fotos (las 20 nuevas o las 20 del experimento principal) y la posición del hueco (dirigida a un borde, a una textura o cruzando un borde, o al azar). Cada combinación son 60 casos.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+ & \textbf{Huecos dirigidos} & \textbf{Huecos al azar} \\
+\hline
+Fotos nuevas & 37/60 (0,96) & 34/60 (0,98) \\ \hline
+Fotos anteriores & 29/60 (1,01) & 27/60 (1,01) \\ \hline
+\end{tabular}
+\caption{En cada celda, en cuántos de los 60 casos Bertalmio tiene menos MSE del hueco que la media, y entre paréntesis la mediana del cociente entre su MSE y el de la media (1 es igual).}
+\label{tab:control}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{La posición del hueco casi no cambia nada.} Con huecos dirigidos Bertalmio gana en 66 de 120 casos y con huecos al azar en 61 de 120.
+    \item \textbf{Las fotos parecen importar más que la posición, aunque la diferencia está en el límite de lo significativo} (unos 59\,\% frente a 47\,\% de victorias). Con las 20 fotos nuevas gana en 71 de 120 casos y con las 20 anteriores en 56 de 120. Con las anteriores empata incluso con los huecos puestos sobre bordes.
+    \item \textbf{En conjunto,} con los 240 casos, Bertalmio tiene menos MSE en 127, y la diferencia con un reparto al azar no es significativa (probabilidad de 0,40 con un test del signo).
+\end{itemize}
+
+\textbf{Qué se concluye.} La ventaja que parecía haber con los huecos dirigidos parece deberse más a \emph{qué fotos} eran que a \emph{dónde} estaban los huecos. Es decir, que Bertalmio funcione algo mejor que la media parece depender del contenido de la foto, y no sabemos todavía de qué característica. Las 20 fotos nuevas se eligieron para repartirse de poco a mucho detalle, y las anteriores salieron al azar; en el apartado anterior Bertalmio fue mejor con fotos de detalle intermedio, pero eso es una tendencia con pocos casos y no está demostrado. Con los datos que tenemos, \textbf{no se puede decir que Bertalmio sea mejor que la media en general}: empata en error, y es unas 60 a 100 veces más lento.
+
+\subsection{Los tres métodos juntos: muestra aleatoria y casos variados}\label{sec:tres}
+
+Con ejemplares ya incluido (ejecutado en el mismo ordenador y sesión que los otros dos, para que los tiempos sean comparables), se comparan los tres métodos en dos conjuntos de casos: los \textbf{160 casos del experimento principal} (20 fotos $\times$ 8 máscaras) y los \textbf{240 casos variados} (20 fotos nuevas y las 20 anteriores, con huecos dirigidos y al azar; apartados~\ref{sec:variados} y~\ref{sec:control}). Todo es con el MSE y el PSNR sobre el hueco. La comparación visual de los 60 casos con huecos dirigidos, con los tres métodos, está en el PDF \texttt{Comparacion\_tres\_metodos\_casos\_variados.pdf}.
+
+\paragraph{Muestra aleatoria de 20 fotos, como referencia}\label{sec:aleatoria}
+
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|cc|cc|cc|c|}
+\hline
+ & \multicolumn{2}{c|}{\textbf{media}} & \multicolumn{2}{c|}{\textbf{Bertalmio}} & \multicolumn{2}{c|}{\textbf{ejemplares}} & \textbf{Mejor} \\
+\textbf{Máscara} & \textbf{t (s)} & \textbf{MSE} & \textbf{t (s)} & \textbf{MSE} & \textbf{t (s)} & \textbf{MSE} & \textbf{(m/B/e)} \\
+\hline
+cuadrado\_16 & 0,005 & 513 & 0,72 & 590 & 0,64 & 947 & 12/6/2 \\ \hline
+cuadrado\_32 & 0,033 & 1030 & 2,07 & 1040 & 2,04 & 2759 & 10/7/3 \\ \hline
+cuadrado\_64 & 0,287 & 1570 & 5,61 & 1645 & 6,82 & 3402 & 12/7/1 \\ \hline
+circulo\_16 & 0,030 & 972 & 1,62 & 1079 & 1,50 & 1950 & 12/4/4 \\ \hline
+circulo\_32 & 0,227 & 1304 & 4,70 & 1357 & 5,25 & 2359 & 13/3/4 \\ \hline
+aranazo\_3 & 0,007 & 276 & 5,09 & 306 & 2,30 & 587 & 12/7/1 \\ \hline
+motas & 0,037 & 326 & 13,09 & 366 & 1,16 & 721 & 12/8/0 \\ \hline
+irregular\_51 & 0,182 & 1448 & 3,83 & 1389 & 4,22 & 2467 & 10/5/5 \\ \hline
+\end{tabular}
+\caption{Medias sobre las 20 fotos de cada máscara (tiempo en segundos y MSE del hueco) y, en la última columna, en cuántas de las 20 fotos cada método (media, Bertalmio, ejemplares) tiene el menor MSE.}
+\label{tab:tres-principal}
+\end{table}
+
+En los 160 casos, el método con menos MSE es la media en 93, Bertalmio en 47 y ejemplares en 20. Ejemplares tiene menos MSE que la media en 23 casos.
+
+
+
+\paragraph{Según el tamaño del hueco}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tres_metodos_hueco.png}
+\caption{Tiempo medio y MSE medio del hueco de los tres métodos según el número de píxeles del hueco, con las cinco máscaras de forma conocida del experimento principal (cuadrados de lado 16, 32 y 64 y círculos de radio 16 y 32), sobre 20 fotos. Las barras del error son el error estándar de la media.}
+\label{fig:tres-hueco}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{El tiempo crece con el tamaño del hueco en los tres métodos.} La media pasa de 0,005 s con 256 píxeles a 0,29 s con 4096; Bertalmio, de 0,72 a 5,6 s; y ejemplares, de 0,64 a 6,8 s. Con el hueco más pequeño la media es unas 129 veces más rápida que los otros dos, y con el más grande, unas 20: la ventaja se reduce.
+    \item \textbf{El error también crece en los tres.} Con la media, el MSE medio pasa de 513 a 1570; con Bertalmio, de 590 a 1645; con ejemplares, de 947 a 3402.
+    \item \textbf{Ejemplares tiene más error que la media con todos los tamaños} (entre 1,8 y 2,7 veces el MSE de la media), mientras que Bertalmio queda siempre muy cerca (entre 1,01 y 1,15 veces).
+    \item \textbf{Sobre la hipótesis H1} (la difusión se degrada al crecer el hueco y los ejemplares mantienen mejor el resultado): con el MSE, \textbf{no se observa} que ejemplares se degrade menos. Su error crece en una proporción parecida o mayor (3,6 veces del hueco más pequeño al más grande, frente a 3,1 de la media). Hay que recordar que el MSE favorece el borrón, y que a la vista los resultados de ejemplares pueden ser más naturales en algunos casos.
+\end{itemize}
+
+\paragraph{Los 240 casos variados}
+
+
+En los 240 casos, el método con menos MSE es la media en 105, Bertalmio en 106 y ejemplares en 29.
+
+\begin{itemize}
+    \item \textbf{Media y Bertalmio empatan en error:} Bertalmio tiene menos MSE que la media en 127 de los 240 casos y la mediana del cociente es 0,99.
+    \item \textbf{Ejemplares tiene casi el doble de error:} la mediana del cociente entre su MSE y el de la media es 1,9, y el de Bertalmio es 1,9. Tiene menos MSE que la media en 41 casos y menos que los otros dos a la vez en 29.
+    \item \textbf{Pero cuando gana, gana por mucho.} En esos 29 casos el MSE de ejemplares es una mediana de 0,57 veces el del mejor de los otros dos (en el mejor caso, 0,04). Cuando pierde, su MSE es una mediana de 2,2 veces el del mejor de los otros dos.
+    \item \textbf{Según el detalle de la foto,} ejemplares tiene menos MSE que la media en 7 de 78 casos con poco detalle, 20 de 78 con detalle intermedio y 14 de 84 con mucho detalle (cocientes medianos 2,11, 1,73 y 1,76). Es una tendencia: le va peor en las fotos lisas.
+    \item \textbf{Tiempo} (mediana por caso): media 0,04 s, ejemplares 1,6 s y Bertalmio 2,2 s.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/ejemplares_gana.png}
+\caption{Los cuatro casos de los huecos dirigidos en los que ejemplares gana por más. Recorte de $128\times128$ píxeles. De izquierda a derecha: original (hueco en rojo), dañada, media, Bertalmio y ejemplares, con el MSE y el PSNR del hueco.}
+\label{fig:ejemplares-gana}
+\end{figure}
+
+En esos casos el hueco interrumpe algo que continúa o se repite en otra parte de la imagen (una franja cromada, un tronco, la textura del pelo), y ejemplares lo copia de ahí; la media y Bertalmio lo dejan como una mancha. En las fotos con zonas lisas ocurre lo contrario: ejemplares copia trozos que no corresponden (apartado~\ref{sec:observaciones}).
+
+
+
+\begin{thebibliography}{99}
+
+\bibitem{bertalmio2000}
+M. Bertalmio, G. Sapiro, V. Caselles y C. Ballester, ``Image inpainting'', en \emph{Proceedings of the 27th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH)}, 2000, pp. 417--424. DOI 10.1145/344779.344972.
+
+\bibitem{chin2025}
+J. Chin, ``OpenPhoto Restore Dataset'', conjunto de datos, Hugging Face, 2025, licencia CC BY 4.0. \url{https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset} Consultado el 16/11/2026.
+
+\bibitem{criminisi2004}
+A. Criminisi, P. Pérez y K. Toyama, ``Region filling and object removal by exemplar-based image inpainting'', \emph{IEEE Transactions on Image Processing}, vol.~13, n.\textordmasculine{}~9, pp.~1200--1212, 2004.
+
+\bibitem{tema3}
+Material de la asignatura Procesamiento de Imágenes Digitales, ``Tema 3: Filtrado en el dominio espacial'', diapositivas, Universidad de Sevilla, 2026.
+
+% COMPROBAR: iniciales de los autores y enlace del repositorio.
+\bibitem{parisotto}
+S. Parisotto y C.-B. Schönlieb, ``MATLAB-Python-inpainting-codes'', repositorio de código, GitHub, licencia BSD-3. \url{https://github.com/simoneparisotto/MATLAB-Python-inpainting-codes} Consultado el 16/11/2026.
+
+\bibitem{shanmuka2023}
+T. Shanmukhaprasanthi, S. M. Rayavarapu, Y. L. Lavanya y G. S. Rao, ``A comprehensive study of image inpainting techniques with algorithmic approach'', en \emph{2023 6th International Conference on Information Systems and Computer Networks (ISCON)}, IEEE, 2023. DOI 10.1109/ISCON57294.2023.10112205.
+
+\end{thebibliography}
+
+\end{document}

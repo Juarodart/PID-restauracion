@@ -1,0 +1,9 @@
+Documentación del trabajo.
+
+documentacion.pdf     versión final entregada
+main.tex              fuente en LaTeX (se compila con: tectonic main.tex)
+figuras/              figuras que usa la memoria; figuras/FUENTES.md dice de dónde sale cada una
+VERIFICACION.md       qué datos respaldan cada tabla de la memoria
+
+Los datos y el código que respaldan cada cifra están en ../resultados/ y ../src/.
+Las hojas de tiempos de la Fase 3 están en esta carpeta.
